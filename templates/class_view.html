@@ -1,0 +1,37 @@
+{% extends 'base.html' %}{% from '_macros.html' import photo %}{% block content %}
+<div class="row" style="align-items:center"><div><h1 style="margin-bottom:2px">{{ cls.name }}</h1><div class="muted">Grade {{ cls.grade or '—' }} · Room {{ cls.room or '—' }} · {{ cls.year.name }} · {{ cls.students|length }} students</div></div>
+<div class="actions" style="justify-content:flex-end"><a class="btn" href="{{ url_for('class_promote', cid=cls.id) }}">Change grade / teacher / year</a>
+<a class="btn secondary" href="{{ url_for('reports', class_id=cls.id) }}">Report</a><a class="btn secondary" href="{{ url_for('badges', class_id=cls.id) }}">ID badges</a></div></div>
+<div class="card" style="margin-top:14px"><h2>Periods &amp; teachers</h2><p class="small muted">Each period gets its own attendance sheet. Template: leave blank to use the teacher's template (or the school default).</p>
+{% for p in cls.periods %}<form method="post" id="pf{{ p.id }}"><input type="hidden" name="cp_id" value="{{ p.id }}"></form>{% endfor %}
+<form method="post" id="pfnew"></form>
+<div class="table-wrap"><table><tr><th>Period</th><th>Subject</th><th>Teacher</th><th>Template</th><th></th><th>Sheets</th></tr>
+{% for p in cls.periods %}{% set f = 'pf' ~ p.id %}<tr>
+<td><input form="{{ f }}" name="period" value="{{ p.period }}" size="3"></td><td><input form="{{ f }}" name="subject" value="{{ p.subject }}" size="12"></td>
+<td><select form="{{ f }}" name="teacher_id"><option value="">—</option>{% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if p.teacher_id==t.id }}>{{ t.full_name }}</option>{% endfor %}</select></td>
+<td><select form="{{ f }}" name="template_id"><option value="">(teacher/default)</option>{% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if p.template_id==t.id }}>{{ t.name }}</option>{% endfor %}</select></td>
+<td class="actions"><button form="{{ f }}" class="small secondary" name="action" value="edit_period">Save</button>
+<label class="inline small"><input form="{{ f }}" type="checkbox" name="confirm" value="1">confirm</label><button form="{{ f }}" class="small danger" name="action" value="delete_period">Delete</button></td>
+<td class="actions"><a class="btn small" href="{{ url_for('print_one', cp_id=p.id, date=today.isoformat()) }}">Print today</a>
+<a class="small" href="{{ url_for('print_sheets', cp=p.id) }}">More…</a> <a class="small" href="{{ url_for('take_attendance', cp_id=p.id) }}">Enter online</a></td></tr>{% endfor %}
+<tr><td><input form="pfnew" name="period" size="3" placeholder="#"></td><td><input form="pfnew" name="subject" size="12" placeholder="Subject"></td>
+<td><select form="pfnew" name="teacher_id"><option value="">—</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.full_name }}</option>{% endfor %}</select></td>
+<td><select form="pfnew" name="template_id"><option value="">(teacher/default)</option>{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></td>
+<td><button form="pfnew" class="small" name="action" value="add_period">+ Add period</button></td><td></td></tr></table></div></div>
+<div class="grid g2">
+<div class="card"><h2>Roster</h2><form method="post"><table><tr><th><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)"></th><th></th><th>Name</th><th>ID</th></tr>
+{% for s in cls.students %}<tr><td><input class="sel" type="checkbox" name="sel" value="{{ s.id }}"></td><td style="width:40px">{{ photo(s) }}</td>
+<td><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.sheet_name }}</a>{% if s.has_medical_alert %} ⚕️{% endif %}</td><td><code class="small">{{ s.code }}</code></td></tr>
+{% else %}<tr><td colspan="4" class="muted">No students yet.</td></tr>{% endfor %}</table>
+<div class="actions" style="margin-top:10px">With selected: <select name="target_id"><option value="">Move to class…</option>{% for o in other_classes %}<option value="{{ o.id }}">{{ o.name }} (Gr {{ o.grade }})</option>{% endfor %}</select>
+<button class="small secondary" name="action" value="move_students">Move</button><button class="small danger" name="action" value="remove_students" onclick="return confirm('Remove selected students from this class?')">Remove</button></div></form></div>
+<div class="card"><h2>Add students</h2><form method="post"><input type="hidden" name="action" value="add_students">
+<input placeholder="Filter…" oninput="const q=this.value.toLowerCase();document.querySelectorAll('#cands option').forEach(o=>o.hidden=!o.text.toLowerCase().includes(q))" style="width:100%;margin-bottom:6px">
+<select id="cands" name="student_ids" multiple size="14" style="width:100%">{% for s in candidates %}<option value="{{ s.id }}">{{ s.last_name }}, {{ s.first_name }} · Gr {{ s.grade }} · {{ s.code }}{{ '' if s.id in unassigned else '  (no class yet)' }}</option>{% endfor %}</select>
+<p class="small muted">Ctrl/Cmd-click (or tap on iPad) to pick several.</p><button>Add selected</button></form></div></div>
+<div class="grid g2"><div class="card"><h2>Class details</h2><form method="post" class="row"><input type="hidden" name="action" value="info">
+<div><label>Name</label><input name="name" value="{{ cls.name }}"></div><div><label>Grade</label><input name="grade" value="{{ cls.grade }}"></div>
+<div><label>Room</label><input name="room" value="{{ cls.room }}"></div><div style="flex:0"><button>Save</button></div></form></div>
+<div class="card"><h2>Delete class</h2><form method="post" class="actions"><input type="hidden" name="action" value="delete_class">
+<label class="inline"><input type="checkbox" name="confirm" value="1"> I understand this deletes its periods and attendance records</label><button class="danger">Delete class</button></form></div></div>
+{% endblock %}

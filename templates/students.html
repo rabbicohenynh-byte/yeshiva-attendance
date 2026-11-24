@@ -1,0 +1,17 @@
+{% extends 'base.html' %}{% from '_macros.html' import photo %}{% block content %}
+<div class="row" style="align-items:center"><div><h1>Students</h1></div><div class="actions" style="justify-content:flex-end">
+<a class="btn" href="{{ url_for('student_edit') }}">+ Add student</a><a class="btn secondary" href="{{ url_for('import_data') }}">Import</a>
+<a class="btn secondary" href="{{ url_for('photos_bulk') }}">Upload photos</a><a class="btn secondary" href="{{ url_for('export_students') }}">Export CSV</a>
+<a class="btn secondary" href="{{ url_for('badges', **request.args) }}">ID badges (PDF)</a></div></div>
+<form class="card row" method="get"><div><label>Search</label><input name="q" value="{{ request.args.q or '' }}" placeholder="Name or ID" style="width:100%"></div>
+<div><label>Class</label><select name="class_id"><option value="">All</option>{% for c in classes %}<option value="{{ c.id }}" {{ 'selected' if request.args.class_id|string==c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>
+<div><label>Grade</label><select name="grade"><option value="">All</option>{% for gr in grades %}<option {{ 'selected' if request.args.grade==gr }}>{{ gr }}</option>{% endfor %}</select></div>
+<div><label class="inline"><input type="checkbox" name="unassigned" value="1" {{ 'checked' if request.args.unassigned }}> No class this year</label>
+<label class="inline"><input type="checkbox" name="inactive" value="1" {{ 'checked' if request.args.inactive }}> Include inactive</label></div>
+<div style="flex:0"><button>Filter</button></div></form>
+<div class="card table-wrap"><p class="muted small">{{ students|length }} students</p><table><tr><th></th><th>Name</th><th>ID</th><th>Grade</th><th class="hide-sm">Classes</th><th class="hide-sm">Primary contact</th></tr>
+{% for s in students %}<tr><td style="width:40px">{{ photo(s) }}</td><td><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.last_name }}, {{ s.preferred_name or s.first_name }}</a>
+{% if s.has_medical_alert %} <span title="Medical alert">⚕️</span>{% endif %}{% if not s.active %} <span class="pill c-none">inactive</span>{% endif %}</td>
+<td><code>{{ s.code }}</code></td><td>{{ s.grade }}</td>
+<td class="hide-sm small">{% for e in s.enrollments if e.school_class.school_year_id == cur_year.id %}{{ e.school_class.name }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td class="hide-sm small">{% if s.contacts %}{{ s.contacts[0].name }} {{ s.contacts[0].phone }}{% endif %}</td></tr>{% endfor %}</table></div>{% endblock %}

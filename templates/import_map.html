@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block content %}<h1>Match columns — {{ kind|capitalize }}</h1><p class="muted">{{ n }} rows found. We guessed the matches; fix any that are wrong.</p>
+<form method="post" class="card"><input type="hidden" name="step" value="run"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="token" value="{{ token }}">
+<div class="grid g3">{% for f in fields %}<div><label>{{ f.replace('_',' ')|capitalize }}</label><select name="map_{{ f }}" style="width:100%"><option value="">— not in file —</option>
+{% for h in headers %}<option {{ 'selected' if guess.get(f)==h }}>{{ h }}</option>{% endfor %}</select></div>{% endfor %}</div>
+<div class="row" style="margin-top:14px"><div><label>School year (for classes)</label><select name="year_id">{% for y in years %}<option value="{{ y.id }}" {{ 'selected' if y.is_current }}>{{ y.name }}</option>{% endfor %}</select></div>
+<div><label class="inline"><input type="checkbox" name="update_existing" value="1" checked> Update students that already exist (matched by ID)</label></div></div>
+<h3>Preview</h3><div class="table-wrap"><table><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr>{% for r in rows %}<tr>{% for h in headers %}<td class="small">{{ r.get(h, '') }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+<p><button>Import {{ n }} rows</button></p></form>{% endblock %}

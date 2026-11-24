@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% block content %}<div class="row" style="align-items:center"><div><h1>Print attendance sheets</h1></div>
+<div class="actions" style="justify-content:flex-end"><a class="btn secondary" href="{{ url_for('sheets_list') }}">Reprint a lost sheet</a></div></div>
+<form method="post" class="card" target="_blank">
+<div class="row"><div><label>From</label><input type="date" name="start" value="{{ today.isoformat() }}" required></div>
+<div><label>To (prints each school day; weekly templates print one per week)</label><input type="date" name="end" value="{{ today.isoformat() }}"></div>
+<div><label>Order</label><select name="order"><option value="teacher">By teacher (hand each teacher a stack)</option><option value="class">By class</option></select></div></div>
+<div class="actions" style="margin:12px 0">Select: <button type="button" class="small secondary" onclick="sel(()=>true)">All</button><button type="button" class="small secondary" onclick="sel(()=>false)">None</button>
+<select onchange="const v=this.value;sel(cb=>cb.dataset.t===v)"><option>By teacher…</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.full_name }}</option>{% endfor %}</select>
+<select onchange="const v=this.value;sel(cb=>cb.dataset.p===v)"><option>By period…</option>{% for p in periods|map(attribute='period')|unique|sort %}<option>{{ p }}</option>{% endfor %}</select></div>
+<div class="table-wrap"><table><tr><th></th><th>Class</th><th>Period</th><th>Teacher</th><th>Students</th><th>Template</th></tr>
+{% for cp in periods %}<tr><td><input type="checkbox" class="cpb" name="cp_ids" value="{{ cp.id }}" data-t="{{ cp.teacher_id }}" data-p="{{ cp.period }}" {{ 'checked' if not preselect or cp.id|string in preselect }}></td>
+<td>{{ cp.school_class.name }}</td><td>{{ cp.period }} {{ cp.subject }}</td><td>{{ cp.teacher.full_name if cp.teacher else '—' }}</td><td>{{ cp.school_class.students|length }}</td>
+<td class="small">{{ cp.template.name if cp.template else (cp.teacher.template.name if cp.teacher and cp.teacher.template else 'default') }}</td></tr>{% endfor %}</table></div>
+<p><button>Generate PDF</button></p></form>
+<script>function sel(f){document.querySelectorAll('.cpb').forEach(cb=>cb.checked=f(cb))}</script>{% endblock %}

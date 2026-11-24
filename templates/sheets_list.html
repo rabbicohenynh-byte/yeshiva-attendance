@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block content %}<h1>Printed sheets</h1><p class="muted">Lost a sheet? Reprint an exact copy (same QR code) — or print a fresh one from the class page.</p>
+<div class="card table-wrap"><table><tr><th>Sheet</th><th>Date</th><th>Class period</th><th>Printed</th><th>Scanned</th><th></th></tr>
+{% for s in sheets %}<tr><td><code>{{ s.id }}</code></td><td>{{ s.start_date.strftime('%a %b %d') }}{% if s.template.mode=='weekly' %} (week){% endif %}</td><td>{{ s.class_period.label }}</td>
+<td class="small muted">{{ s.created_at.strftime('%b %d %H:%M') }}</td><td>{% if s.id in scanned %}<span class="pill c-present">yes</span>{% else %}<span class="pill c-none">no</span>{% endif %}</td>
+<td><a class="small" target="_blank" href="{{ url_for('sheet_reprint', sheet_id=s.id) }}">Reprint</a></td></tr>{% endfor %}</table></div>{% endblock %}

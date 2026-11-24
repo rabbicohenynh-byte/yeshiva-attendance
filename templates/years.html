@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block content %}<h1>School years</h1>
+<div class="grid g2"><div class="card"><table>{% for y in years %}<tr><td><b>{{ y.name }}</b> {% if y.is_current %}<span class="pill c-present">current</span>{% endif %}</td>
+<td>{% if not y.is_current %}<form method="post"><input type="hidden" name="action" value="current"><button class="small secondary" name="year_id" value="{{ y.id }}">Make current</button></form>{% endif %}</td></tr>{% endfor %}</table>
+<form method="post" class="actions" style="margin-top:10px"><input type="hidden" name="action" value="add"><input name="name" placeholder="2027-2028" required><button class="small">Add year</button></form></div>
+<div class="card"><h2>How year-end rollover works</h2><p class="small">1. Add next year. 2. Use the form below to copy every class into it with the new grade (students come along). 3. Adjust teachers per class on the Classes page (switch the year selector). 4. Make the new year current on the first day of school.</p></div></div>
+<form method="post" class="card"><input type="hidden" name="action" value="rollover"><h2>Roll over classes</h2>
+<div class="row"><div><label>From year</label><select name="from_id" onchange="location='?from_id='+this.value">{% for y in years %}<option value="{{ y.id }}" {{ 'selected' if y.id==from_id }}>{{ y.name }}</option>{% endfor %}</select></div>
+<div><label>To year</label><select name="to_id">{% for y in years %}<option value="{{ y.id }}" {{ 'selected' if loop.last }}>{{ y.name }}</option>{% endfor %}</select></div>
+<div><label class="inline"><input type="checkbox" name="carry" value="1" checked> Bring students along</label></div></div>
+<div class="table-wrap"><table><tr><th>Include</th><th>Class</th><th>New name</th><th>Grade → new grade</th><th>Students</th></tr>
+{% for c in from_classes %}<tr><td><input type="checkbox" name="inc_{{ c.id }}" value="1" checked></td><td>{{ c.name }}</td><td><input name="name_{{ c.id }}" value="{{ c.name }}" size="12"></td>
+<td>{{ c.grade }} → <input name="grade_{{ c.id }}" value="{{ next_grade(c.grade) }}" size="4"></td><td>{{ c.students|length }}</td></tr>{% endfor %}</table></div>
+<p class="small muted">Graduating classes: untick them (or set their students inactive).</p><button>Roll over selected classes</button></form>{% endblock %}

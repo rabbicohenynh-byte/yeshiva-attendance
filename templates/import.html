@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block content %}<h1>Import</h1>
+<p class="muted">Upload a CSV or Excel export from your current student information system (PowerSchool, Infinite Campus, Skyward, Google Sheets, etc.). You'll match columns on the next screen — they don't need to be in any particular order.</p>
+<div class="grid g3">
+{% for kind, title, desc in [('students','Students','Names, IDs, grade, address, parents/guardians, medical info, photos via separate upload. Optional class column assigns them too.'),
+('classes','Classes &amp; teachers','One row per class period: class, grade, room, period, subject, teacher. Teachers are created automatically.'),
+('enrollments','Class rosters','Student ID + class name. Use this to assign students to classes in bulk.')] %}
+<form class="card" method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="upload"><input type="hidden" name="kind" value="{{ kind }}">
+<h2>{{ title|safe }}</h2><p class="small">{{ desc }}</p><input type="file" name="file" accept=".csv,.xlsx,.xlsm,.txt" required>
+<p class="actions"><button>Next →</button><a class="small" href="{{ url_for('import_sample', kind=kind) }}">Sample file</a></p></form>{% endfor %}</div>
+<div class="card small">Suggested order for a new school: <b>1.</b> Classes &amp; teachers → <b>2.</b> Students (with a Class column) — or Students then Class rosters → <b>3.</b> Photos (Students → Upload photos).</div>{% endblock %}

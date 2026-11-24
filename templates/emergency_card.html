@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<p class="noprint actions"><button onclick="window.print()">Print</button><a class="btn secondary" href="{{ url_for('student_view', sid=st.id) }}">Back</a></p>
+<div class="card" style="max-width:720px"><div style="display:flex;gap:18px">
+{% if st.photo %}<img class="photo" src="{{ url_for('photo', name=st.photo) }}" alt="">{% endif %}
+<div><h1 style="margin:0">{{ st.first_name }} {{ st.last_name }}</h1><div>ID {{ st.code }} · Grade {{ st.grade }} · DOB {{ st.dob }}</div>
+<div>{{ st.address }}{% if st.city %}, {{ st.city }} {{ st.state }} {{ st.zip }}{% endif %}</div></div></div>
+<h2 style="margin-top:16px">⚕️ Medical</h2><table>
+<tr><th>Allergies</th><td>{{ st.allergies or 'None reported' }}</td></tr><tr><th>Conditions</th><td>{{ st.medical_conditions or 'None reported' }}</td></tr>
+<tr><th>Medications</th><td>{{ st.medications or '—' }}</td></tr><tr><th>Doctor</th><td>{{ st.doctor_name }} {{ st.doctor_phone }}</td></tr>
+<tr><th>Instructions</th><td>{{ st.emergency_notes or '—' }}</td></tr></table>
+<h2 style="margin-top:16px">Emergency contacts</h2><table>{% for c in st.contacts if c.is_emergency %}<tr><td><b>{{ c.name }}</b> ({{ c.relationship_ }})</td><td>{{ c.phone }} {{ c.alt_phone }}</td><td>{{ 'May pick up' if c.can_pickup else 'NOT authorized for pickup' }}</td></tr>{% endfor %}</table></div>{% endblock %}

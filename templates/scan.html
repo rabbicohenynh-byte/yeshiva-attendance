@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block content %}<h1>Scan attendance sheets</h1>
+<form method="post" enctype="multipart/form-data" class="grid g2" id="f">
+<div class="card upload-zone"><h2>📷 Phone / iPad</h2><p>Take a photo of each sheet. Lay it flat, fill the frame, all 4 corner squares visible.</p>
+<input type="file" name="files" accept="image/*" capture="environment" multiple id="cam" style="display:none" onchange="go()">
+<button type="button" onclick="document.getElementById('cam').click()" style="font-size:18px;padding:14px 26px">Take photo</button></div>
+<div class="card upload-zone"><h2>🖨️ Scanner / bulk upload</h2><p>Upload the PDF (or JPG/PNG/TIFF) from your copier's scan-to-email or scan-to-folder. Many sheets per file is fine, any order, any rotation.</p>
+<input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.heic,image/*" id="bulk" onchange="go()"></div></form>
+<p id="busy" class="card" style="display:none">⏳ Reading sheets… (about 1 second per page)</p>
+<div class="card"><h2>Recent uploads</h2><table>{% for b, n, t in recent %}<tr><td><a href="{{ url_for('scan_batch', batch=b) }}">{{ t.strftime('%a %b %d, %H:%M') }}</a></td><td>{{ n }} page(s)</td></tr>
+{% else %}<tr><td class="muted">Nothing scanned yet.</td></tr>{% endfor %}</table></div>
+<div class="card small muted"><b>Scanner settings that work well:</b> 200–300 dpi, black &amp; white or grayscale, PDF. Copier "scan to email" PDFs can be uploaded directly.</div>
+<script>function go(){document.getElementById('busy').style.display='block';document.getElementById('f').submit()}</script>{% endblock %}

@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Attendance{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+{% if session.uid %}
+<header class="top">
+  <a class="brand" href="{{ url_for('dashboard') }}">✓ Attendance</a>
+  <nav>
+    {% set ep = request.endpoint or '' %}
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">Today</a>
+    <a href="{{ url_for('scan_upload') }}" class="{{ 'on' if ep.startswith('scan') }}">Scan</a>
+    <a href="{{ url_for('review') }}" class="{{ 'on' if ep=='review' }}">Review{% if pending_reviews %}<span class="badge-count">{{ pending_reviews }}</span>{% endif %}</a>
+    <a href="{{ url_for('print_sheets') }}" class="{{ 'on' if ep.startswith('print') or ep.startswith('sheet') }}">Print</a>
+    <a href="{{ url_for('classes') }}" class="{{ 'on' if ep.startswith('class') or ep=='years' }}">Classes</a>
+    <a href="{{ url_for('students') }}" class="{{ 'on' if ep.startswith('student') or ep.startswith('photo') }}">Students</a>
+    <a href="{{ url_for('teachers') }}" class="{{ 'on' if ep=='teachers' }}">Teachers</a>
+    <a href="{{ url_for('templates_list') }}" class="{{ 'on' if ep.startswith('template') }}">Templates</a>
+    <a href="{{ url_for('reports') }}" class="{{ 'on' if ep in ('reports','chronic') }}">Reports</a>
+    <a href="{{ url_for('import_data') }}" class="{{ 'on' if ep.startswith('import') }}">Import</a>
+  </nav>
+  <div class="right">{% if cur_year %}<a href="{{ url_for('years') }}">{{ cur_year.name }}</a>{% endif %}
+    {% if g.user and g.user.role=='admin' %}<a href="{{ url_for('users') }}">Users</a>{% endif %}
+    <a href="{{ url_for('logout') }}">Sign out</a></div>
+</header>
+{% endif %}
+<main>
+{% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+{% block content %}{% endblock %}
+</main>
+</body></html>

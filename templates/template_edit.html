@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% block content %}<h1>{{ t.name if t else 'New template' }}</h1>
+<form method="post" class="grid g2"><div class="card">
+<label>Template name</label><input name="name" value="{{ t.name if t }}" required style="width:100%">
+<div class="row"><div><label>School name (top of sheet)</label><input name="school_name" value="{{ t.school_name if t }}"></div><div><label>Sheet title</label><input name="title" value="{{ t.title if t else 'Attendance' }}"></div></div>
+<label>Layout</label><select name="mode"><option value="daily" {{ 'selected' if t and t.mode=='daily' }}>Daily — one sheet per day</option><option value="weekly" {{ 'selected' if t and t.mode=='weekly' }}>Weekly — Mon–Fri columns on one sheet</option></select>
+<label>Bubbles — one per line: <code>CODE | Label | category</code> (category = present, absent, tardy or excused)</label>
+<textarea name="statuses" rows="6" style="font-family:monospace">{% if t %}{% for s in t.statuses %}{{ s.code }} | {{ s.label }} | {{ s.category }}
+{% endfor %}{% else %}P | Present | present
+A | Absent | absent
+T | Tardy | tardy
+E | Excused | excused{% endif %}</textarea>
+<label>When a row is left blank, record it as</label><input name="blank_means" value="{{ t.blank_means if t else 'P' }}" size="4"> <span class="small muted">(a code like P, or leave empty to send blank rows to Review)</span>
+</div><div class="card">
+<label>Row height (points; 22 ≈ 25 students per page, 18 ≈ 31)</label><input name="row_height" type="number" min="16" max="32" step="1" value="{{ (t.row_height if t else 22)|int }}">
+<label class="inline"><input type="checkbox" name="show_code" value="1" {{ 'checked' if not t or t.show_code }}> Print student ID on each row</label><br>
+<label class="inline"><input type="checkbox" name="notes_column" value="1" {{ 'checked' if not t or t.notes_column }}> Notes column (daily layout only; not read by the scanner)</label>
+<label>Instructions printed on the sheet</label><textarea name="instructions">{{ t.instructions if t else 'Fill in ONE bubble completely with dark pen or pencil. Blank = Present.' }}</textarea>
+<label class="inline"><input type="checkbox" name="is_default" value="1" {{ 'checked' if t and t.is_default }}> School default template</label>
+<p class="small muted">Tips: weekly sheets work best with 2–3 bubbles. Up to 6 bubbles fit on a daily sheet.</p>
+<p class="actions"><button name="action" value="save">Save</button><button class="secondary" name="action" value="preview" formtarget="_blank">Save &amp; preview PDF</button>
+{% if t and not t.is_default %}<button class="danger" name="action" value="delete" onclick="return confirm('Delete template?')">Delete</button>{% endif %}</p></div></form>{% endblock %}

@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block content %}<h1>Import finished</h1><div class="card">
+<p><b>{{ stats.created }}</b> created · <b>{{ stats.updated }}</b> updated · <b>{{ stats.skipped }}</b> skipped</p>
+{% if stats.errors %}<h3>Problems</h3><ul>{% for e in stats.errors[:100] %}<li class="small">{{ e }}</li>{% endfor %}</ul>{% endif %}
+<p class="actions"><a class="btn" href="{{ url_for('students' if kind=='students' else 'classes') }}">View {{ 'students' if kind=='students' else 'classes' }}</a><a class="btn secondary" href="{{ url_for('import_data') }}">Import more</a></p></div>{% endblock %}

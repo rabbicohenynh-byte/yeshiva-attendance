@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% from '_macros.html' import pill %}{% block content %}
+<div class="row" style="align-items:center;margin-bottom:10px"><div><h1 style="margin:0">{{ day.strftime('%A, %B %d, %Y') }}</h1></div>
+<form class="actions" method="get"><input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()">
+<a class="btn" href="{{ url_for('scan_upload') }}">Scan sheets</a><a class="btn secondary" href="{{ url_for('print_sheets') }}">Print sheets</a></form></div>
+<div class="grid g4" style="margin-bottom:16px">
+<div class="card"><div class="muted small">Active students</div><div class="stat">{{ n_students }}</div></div>
+<div class="card"><div class="muted small">Class periods with attendance</div><div class="stat">{{ rows|length - missing }} / {{ rows|length }}</div></div>
+<div class="card"><div class="muted small">Absent today</div><div class="stat" style="color:var(--bad)">{{ absent|length }}</div></div>
+<div class="card"><div class="muted small">Marks to review</div><div class="stat"><a href="{{ url_for('review') }}">{{ pending_reviews }}</a></div></div></div>
+<div class="grid g2">
+<div class="card"><h2>Class periods</h2><div class="table-wrap"><table><tr><th>Class</th><th>Per.</th><th>Teacher</th><th>Status</th><th></th></tr>
+{% for r in rows %}<tr><td><a href="{{ url_for('class_view', cid=r.cp.class_id) }}">{{ r.cp.school_class.name }}</a> <span class="muted small">{{ r.cp.subject }}</span></td>
+<td>{{ r.cp.period }}</td><td>{{ r.cp.teacher.full_name if r.cp.teacher else '—' }}</td>
+<td>{% if r.taken %}{{ pill('present', r.counts.present + r.counts.tardy) }} {{ pill('absent', r.counts.absent + r.counts.excused) }}{% if r.counts.tardy %} {{ pill('tardy', r.counts.tardy ~ ' T') }}{% endif %}
+{% else %}<span class="pill c-none">Not taken</span>{% endif %}</td>
+<td class="actions"><a class="small" href="{{ url_for('take_attendance', cp_id=r.cp.id, date=day.isoformat()) }}">Enter</a>
+<a class="small" href="{{ url_for('print_one', cp_id=r.cp.id, date=day.isoformat()) }}">Print</a></td></tr>
+{% else %}<tr><td colspan="5" class="muted">No classes yet. <a href="{{ url_for('import_data') }}">Import classes</a> or <a href="{{ url_for('classes') }}">add one</a>.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h2>Absent / excused</h2><table>
+{% for a in absent %}<tr><td><a href="{{ url_for('student_view', sid=a.student_id) }}">{{ a.student.display_name }}</a>{% if a.student.has_medical_alert %} <span title="Medical alert">⚕️</span>{% endif %}</td>
+<td>{{ pill(a.category, a.code) }}</td><td class="small muted">{{ a.class_period.school_class.name }} P{{ a.class_period.period }}</td>
+<td class="small">{% if a.student.contacts %}{{ a.student.contacts[0].name }} · <a href="tel:{{ a.student.contacts[0].phone }}">{{ a.student.contacts[0].phone }}</a>{% endif %}</td></tr>
+{% else %}<tr><td class="muted">Nobody marked absent.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

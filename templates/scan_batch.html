@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% from '_macros.html' import pill %}{% block content %}
+<div class="row" style="align-items:center"><div><h1>Scan results</h1></div><div class="actions" style="justify-content:flex-end">
+{% set nrev = scans|selectattr('status','equalto','review')|list|length %}{% if nrev %}<a class="btn" href="{{ url_for('review', batch=batch) }}">Review flagged marks</a>{% endif %}
+<a class="btn secondary" href="{{ url_for('scan_upload') }}">Scan more</a></div></div>
+<div class="card table-wrap"><table><tr><th>File</th><th>Sheet</th><th>Class period</th><th>Date</th><th>Result</th><th></th></tr>
+{% for s in scans %}<tr><td class="small">{{ s.original_name }}{% if s.page_index %} p{{ s.page_index+1 }}{% endif %}</td>
+<td>{% if s.sheet %}<code>{{ s.sheet.id }}</code> p{{ s.page_no }}{% endif %}</td><td>{{ s.sheet.class_period.label if s.sheet else '' }}</td>
+<td>{{ s.sheet.start_date.strftime('%a %b %d') if s.sheet else '' }}</td>
+<td>{% if s.status=='ok' %}{{ pill('present','✓ saved') }}{% elif s.status=='review' %}{{ pill('tardy','needs review') }}{% else %}{{ pill('absent','error') }}{% endif %} <span class="small">{{ s.message }}</span></td>
+<td>{% if s.image_path %}<a class="small" href="{{ url_for('scan_detail', scan_id=s.id) }}">Details</a>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if scans|selectattr('status','equalto','error')|list %}<div class="card small"><b>Tips for failed pages:</b> make sure all four black corner squares and the QR code are visible and not folded; avoid strong glare; hold the camera straight above the page.</div>{% endif %}
+{% endblock %}

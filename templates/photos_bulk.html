@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block content %}<h1>Upload student photos</h1>
+<div class="card"><p>Upload a <b>.zip</b> file of photos where each file is named with the student's ID — for example <code>100234.jpg</code>. Most school photo companies can deliver files this way.</p>
+<form method="post" enctype="multipart/form-data" class="actions"><input type="file" name="zip" accept=".zip" required><button>Upload</button></form>
+<p class="small muted">To add a single photo, edit the student.</p></div>{% endblock %}

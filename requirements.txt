@@ -1,0 +1,8 @@
+flask>=3.0
+sqlalchemy>=2.0
+opencv-python-headless>=4.8
+numpy
+reportlab>=4.0
+pymupdf>=1.23
+openpyxl
+pillow

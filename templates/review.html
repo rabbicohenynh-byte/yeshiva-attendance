@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block content %}<h1>Review unclear marks</h1>
+<p class="muted">These rows had two bubbles filled, a very light mark, or nothing filled (when blank isn't allowed). Look at the picture and pick the right status.</p>
+{% if rows %}<form method="post">{% for r in rows %}{% set tpl = r.scan.sheet.template %}
+<div class="card"><div class="row" style="align-items:center"><div><b>{{ r.student.sheet_name }}</b> <span class="muted small">· {{ r.scan.sheet.class_period.label }} · {{ r.day.strftime('%a %b %d') }}</span>
+<div class="small" style="color:var(--warn)">{{ r.reason }}</div></div>
+<div class="radio-group" style="flex:0 0 auto">{% for s in tpl.statuses %}<label><input type="radio" name="row_{{ r.id }}" value="{{ s.code }}" {{ 'checked' if s.code==r.detected }}><span class="c-{{ s.category }}">{{ s.code }}</span></label>{% endfor %}
+<label><input type="radio" name="row_{{ r.id }}" value="skip"><span title="Don't record anything">Skip</span></label></div></div>
+{% if r.crop_path %}<img class="crop" style="margin-top:8px" src="{{ url_for('scan_img', p=r.crop_path) }}" alt="">{% endif %}</div>{% endfor %}
+<p><button>Save all</button></p></form>{% else %}<div class="card muted">🎉 Nothing to review.</div>{% endif %}{% endblock %}

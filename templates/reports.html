@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% from '_macros.html' import pill, rate %}{% block content %}
+<div class="row" style="align-items:center"><div><h1>Reports</h1></div><div class="actions" style="justify-content:flex-end"><a class="btn secondary" href="{{ url_for('chronic') }}">Chronic absence list</a></div></div>
+<form class="card row" method="get"><div><label>Class</label><select name="class_id" required onchange="this.form.cp_id && (this.form.cp_id.value='')"><option value="">Choose…</option>{% for c in classes %}<option value="{{ c.id }}" {{ 'selected' if cls and cls.id==c.id }}>{{ c.name }} (Gr {{ c.grade }})</option>{% endfor %}</select></div>
+{% if cls %}<div><label>Period</label><select name="cp_id"><option value="">All periods</option>{% for p in cls.periods %}<option value="{{ p.id }}" {{ 'selected' if cp_id==p.id }}>P{{ p.period }} {{ p.subject }} – {{ p.teacher.full_name if p.teacher }}</option>{% endfor %}</select></div>{% endif %}
+<div><label>From</label><input type="date" name="start" value="{{ start.isoformat() }}"></div><div><label>To</label><input type="date" name="end" value="{{ end.isoformat() }}"></div>
+<div style="flex:0"><button>Run</button></div></form>
+{% if data %}
+<div class="grid g4"><div class="card"><div class="muted small">Class attendance rate</div><div class="stat">{{ rate(data.total.rate) }}</div></div>
+<div class="card"><div class="muted small">Absences</div><div class="stat" style="color:var(--bad)">{{ data.total.counts.absent }}</div></div>
+<div class="card"><div class="muted small">Excused</div><div class="stat" style="color:var(--ex)">{{ data.total.counts.excused }}</div></div>
+<div class="card"><div class="muted small">Tardies</div><div class="stat" style="color:var(--warn)">{{ data.total.counts.tardy }}</div></div></div>
+<div class="card table-wrap"><div class="row" style="align-items:center"><div><h2 style="margin:0">By student</h2></div><div class="actions" style="justify-content:flex-end">
+<a class="btn small secondary" href="{{ request.full_path }}&format=csv">Export CSV</a><button class="small secondary" onclick="window.print()">Print</button></div></div>
+<table class="grid-cells"><tr><th>Student</th><th>P</th><th>T</th><th>A</th><th>E</th><th>Rate</th>{% for d in data.days %}<th class="cell" title="{{ d }}">{{ d.strftime('%m/%d') }}</th>{% endfor %}</tr>
+{% for r in data.rows %}<tr><td style="white-space:nowrap"><a href="{{ url_for('student_view', sid=r.student.id) }}">{{ r.student.sheet_name }}</a>{% if r.moved %} <span class="small muted">(moved)</span>{% endif %}</td>
+<td>{{ r.sum.counts.present }}</td><td>{{ r.sum.counts.tardy }}</td><td>{{ r.sum.counts.absent }}</td><td>{{ r.sum.counts.excused }}</td>
+<td style="{{ 'color:var(--bad);font-weight:700' if r.sum.absence_rate and r.sum.absence_rate >= 10 }}">{{ rate(r.sum.rate) }}</td>
+{% for d in data.days %}<td class="cell">{% for a in r.grid.get(d, []) %}<span class="pill c-{{ a.category }}" title="P{{ a.class_period.period }}">{{ a.code }}</span>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table>
+<p class="small muted">Rate = (present + tardy) ÷ periods recorded. Red = absent 10% or more (chronic absence).</p></div>
+{% elif not cls %}<div class="card muted">Pick a class to see its report. For one student, open them from the Students page.</div>{% endif %}{% endblock %}

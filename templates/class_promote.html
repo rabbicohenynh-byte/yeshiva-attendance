@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block content %}<h1>Change grade / teacher / year — {{ cls.name }}</h1>
+<form method="post" class="card"><h2>What do you want to do?</h2>
+<label class="inline"><input type="radio" name="mode" value="copy" checked> <b>Move to a new school year</b> — creates a new class in the chosen year (this year's records stay untouched)</label><br>
+<label class="inline"><input type="radio" name="mode" value="in_place"> <b>Change this class in place</b> — e.g. fix the grade or swap teachers mid-year</label>
+<div class="row" style="margin-top:10px"><div><label>School year (for new-year move)</label><select name="year_id">{% for y in years %}<option value="{{ y.id }}" {{ 'selected' if loop.last }}>{{ y.name }}</option>{% endfor %}</select>
+<div class="small"><a href="{{ url_for('years') }}">Add a school year</a></div></div>
+<div><label>Class name</label><input name="name" value="{{ cls.name }}"></div><div><label>Grade</label><input name="grade" value="{{ next_grade }}"></div></div>
+<h3>Teachers per period</h3><table><tr><th>Period</th><th>Subject</th><th>Teacher</th></tr>
+{% for p in cls.periods %}<tr><td>{{ p.period }}</td><td>{{ p.subject }}</td><td><select name="teacher_{{ p.id }}"><option value="">—</option>{% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if p.teacher_id==t.id }}>{{ t.full_name }}</option>{% endfor %}</select></td></tr>
+{% else %}<tr><td colspan="3" class="muted">No periods.</td></tr>{% endfor %}</table>
+<label class="inline"><input type="checkbox" name="carry" value="1" checked> Bring all {{ cls.students|length }} students along (new-year move)</label><br>
+<label class="inline"><input type="checkbox" name="update_student_grade" value="1" checked> Update students' grade level (in-place change)</label>
+<p><button>Apply</button> <a class="btn secondary" href="{{ url_for('class_view', cid=cls.id) }}">Cancel</a></p></form>{% endblock %}

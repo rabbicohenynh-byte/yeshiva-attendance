@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% block content %}<div class="row" style="align-items:center"><div><h1>Sheet templates</h1></div><div class="actions" style="justify-content:flex-end"><a class="btn" href="{{ url_for('template_edit') }}">+ New template</a></div></div>
+<p class="muted">Each teacher can have their own template, and any single class period can override it. Changes apply to sheets printed after you save — sheets already printed still scan correctly.</p>
+<div class="card"><table><tr><th>Name</th><th>Layout</th><th>Bubbles</th><th>Blank means</th><th></th></tr>
+{% for t in templates %}<tr><td><a href="{{ url_for('template_edit', tid=t.id) }}">{{ t.name }}</a>{% if t.is_default %} <span class="pill c-present">default</span>{% endif %}</td>
+<td>{{ t.mode|capitalize }}</td><td>{% for s in t.statuses %}<b>{{ s.code }}</b>={{ s.label }} {% endfor %}</td><td>{{ t.blank_means or 'Needs review' }}</td>
+<td><a class="small" href="{{ url_for('template_preview', tid=t.id) }}" target="_blank">Preview PDF</a></td></tr>{% endfor %}</table></div>{% endblock %}

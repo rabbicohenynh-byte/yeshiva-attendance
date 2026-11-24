@@ -1,0 +1,3 @@
+{% macro pill(cat, text=None) -%}<span class="pill c-{{ cat or 'none' }}">{{ text if text is not none else (cat or '—') }}</span>{%- endmacro %}
+{% macro rate(v) -%}{% if v is none %}<span class="muted">—</span>{% else %}{{ '%.1f'|format(v) }}%{% endif %}{%- endmacro %}
+{% macro photo(st, cls='thumb') -%}{% if st.photo %}<img class="{{ cls }}" src="{{ url_for('photo', name=st.photo) }}" alt="">{% else %}<span class="{{ cls }}" style="display:inline-block"></span>{% endif %}{%- endmacro %}

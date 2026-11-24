@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% from '_macros.html' import rate %}{% block content %}<h1>Chronic absence</h1>
+<form class="card row" method="get"><div><label>From</label><input type="date" name="start" value="{{ start.isoformat() }}"></div><div><label>To</label><input type="date" name="end" value="{{ end.isoformat() }}"></div>
+<div><label>Absence threshold %</label><input type="number" name="threshold" value="{{ threshold|int }}" min="1" max="100"></div><div style="flex:0"><button>Run</button></div></form>
+<div class="card table-wrap"><table><tr><th>Student</th><th>Grade</th><th>Absent</th><th>Excused</th><th>Recorded</th><th>Absence %</th><th>Primary contact</th></tr>
+{% for s, sm in rows %}<tr><td><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.sheet_name }}</a></td><td>{{ s.grade }}</td><td>{{ sm.counts.absent }}</td><td>{{ sm.counts.excused }}</td><td>{{ sm.total }}</td>
+<td style="color:var(--bad);font-weight:700">{{ rate(sm.absence_rate) }}</td><td class="small">{% if s.contacts %}{{ s.contacts[0].name }} <a href="tel:{{ s.contacts[0].phone }}">{{ s.contacts[0].phone }}</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No students at or above {{ threshold|int }}%.</td></tr>{% endfor %}</table></div>{% endblock %}

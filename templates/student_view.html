@@ -1,0 +1,40 @@
+{% extends 'base.html' %}{% from '_macros.html' import pill, rate, photo %}{% block content %}
+<div class="row" style="align-items:center"><div style="display:flex;gap:16px;align-items:center">
+{% if st.photo %}<img class="photo" src="{{ url_for('photo', name=st.photo) }}" alt="" style="width:90px;height:110px">{% endif %}
+<div><h1 style="margin:0">{{ st.display_name }}{% if not st.active %} <span class="pill c-none">inactive</span>{% endif %}</h1>
+<div class="muted">ID <code>{{ st.code }}</code> · Grade {{ st.grade or '—' }}{% if st.dob %} · DOB {{ st.dob }}{% endif %}</div></div></div>
+<div class="actions" style="justify-content:flex-end"><a class="btn" href="{{ url_for('student_edit', sid=st.id) }}">Edit</a>
+<a class="btn secondary" href="{{ url_for('emergency_card', sid=st.id) }}">Emergency card</a>
+<a class="btn secondary" href="{{ url_for('badges', sid=st.id) }}">ID badge</a></div></div>
+{% if st.has_medical_alert %}<div class="alert" style="margin:12px 0">⚕️ {% if st.allergies %}Allergies: {{ st.allergies }}{% endif %}{% if st.allergies and st.medical_conditions %} · {% endif %}{% if st.medical_conditions %}{{ st.medical_conditions }}{% endif %}</div>{% endif %}
+<div class="grid g2" style="margin-top:12px">
+<div class="card"><h2>Classes ({{ cur_year.name }})</h2><table>
+{% for c in cur_classes %}<tr><td><a href="{{ url_for('class_view', cid=c.id) }}">{{ c.name }}</a> <span class="muted small">Grade {{ c.grade }}</span>
+<div class="small muted">{% for p in c.periods %}P{{ p.period }} {{ p.subject }} – {{ p.teacher.full_name if p.teacher else '—' }}{% if not loop.last %} · {% endif %}{% endfor %}</div></td>
+<td style="width:1%;white-space:nowrap"><form method="post" action="{{ url_for('student_classes', sid=st.id) }}" class="actions">
+<input type="hidden" name="from_id" value="{{ c.id }}"><select name="class_id"><option value="{{ c.id }}">Move to…</option>{% for o in other_classes %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
+<button class="small secondary" name="action" value="move">Move</button>
+<button class="small danger" name="action" value="remove" onclick="this.form.class_id.value='{{ c.id }}';return confirm('Remove from {{ c.name }}?')">Remove</button></form></td></tr>
+{% else %}<tr><td class="muted">Not in any class this year.</td></tr>{% endfor %}</table>
+<form method="post" action="{{ url_for('student_classes', sid=st.id) }}" class="actions" style="margin-top:10px">
+<select name="class_id"><option value="">Add to class…</option>{% for o in other_classes %}<option value="{{ o.id }}">{{ o.name }} (Gr {{ o.grade }})</option>{% endfor %}</select>
+<button class="small" name="action" value="add">Add</button></form>
+{% if past %}<p class="small muted">Past classes: {% for c in past %}{{ c.name }} ({{ c.year.name }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}</div>
+<div class="card"><h2>Contacts</h2><table>{% for c in st.contacts %}<tr><td><b>{{ c.name }}</b> <span class="muted small">{{ c.relationship_ }}</span>
+<div class="small">{% if c.is_emergency %}{{ pill('absent','Emergency') }}{% endif %} {% if c.can_pickup %}{{ pill('present','Pickup') }}{% endif %}</div></td>
+<td><a href="tel:{{ c.phone }}">{{ c.phone }}</a>{% if c.alt_phone %}<br><a href="tel:{{ c.alt_phone }}">{{ c.alt_phone }}</a>{% endif %}<br><a href="mailto:{{ c.email }}" class="small">{{ c.email }}</a></td></tr>
+{% else %}<tr><td class="muted">No contacts on file.</td></tr>{% endfor %}</table>
+<p class="small">{{ st.address }}{% if st.city %}, {{ st.city }} {{ st.state }} {{ st.zip }}{% endif %}</p></div></div>
+<div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">Attendance</h2></div>
+<form class="actions" method="get"><input type="date" name="start" value="{{ start.isoformat() }}"> to <input type="date" name="end" value="{{ end.isoformat() }}"><button class="small">Update</button></form></div>
+<div class="grid g4" style="margin:12px 0"><div><div class="muted small">Attendance rate</div><div class="stat">{{ rate(summary.rate) }}</div></div>
+<div><div class="muted small">Absent</div><div class="stat" style="color:var(--bad)">{{ summary.counts.absent }}</div></div>
+<div><div class="muted small">Excused</div><div class="stat" style="color:var(--ex)">{{ summary.counts.excused }}</div></div>
+<div><div class="muted small">Tardy</div><div class="stat" style="color:var(--warn)">{{ summary.counts.tardy }}</div></div></div>
+{% if summary.absence_rate is not none and summary.absence_rate >= 10 %}<div class="alert">Chronic absence warning: absent {{ '%.1f'|format(summary.absence_rate) }}% of recorded periods.</div>{% endif %}
+<h3>By class period</h3><table><tr><th>Class period</th><th>Present</th><th>Tardy</th><th>Absent</th><th>Excused</th><th>Rate</th></tr>
+{% for cp, sm in period_summ %}<tr><td>{{ cp.label }}</td><td>{{ sm.counts.present }}</td><td>{{ sm.counts.tardy }}</td><td>{{ sm.counts.absent }}</td><td>{{ sm.counts.excused }}</td><td>{{ rate(sm.rate) }}</td></tr>{% endfor %}</table>
+<h3>History</h3><div class="table-wrap"><table><tr><th>Date</th><th>Marks</th></tr>
+{% for d, rs in days %}<tr><td>{{ d.strftime('%a %b %d') }}</td><td>{% for r in rs %}<span class="small muted">P{{ r.class_period.period }}</span> {{ pill(r.category, r.code) }}{% if r.note %} <i class="small">{{ r.note }}</i>{% endif %} &nbsp; {% endfor %}</td></tr>
+{% else %}<tr><td class="muted" colspan="2">No attendance in this date range.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

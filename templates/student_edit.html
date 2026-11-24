@@ -1,0 +1,38 @@
+{% extends 'base.html' %}{% block content %}
+<h1>{{ (st.display_name if st and st.id else 'New student') }}</h1>
+<form method="post" enctype="multipart/form-data">
+<div class="grid g2"><div class="card"><h2>Student</h2>
+<div class="row"><div><label>First name</label><input name="first_name" value="{{ st.first_name if st }}" required></div>
+<div><label>Last name</label><input name="last_name" value="{{ st.last_name if st }}" required></div></div>
+<div class="row"><div><label>Preferred name</label><input name="preferred_name" value="{{ st.preferred_name if st }}"></div>
+<div><label>Student ID (blank = auto)</label><input name="code" value="{{ st.code if st }}"></div></div>
+<div class="row"><div><label>Grade</label><input name="grade" value="{{ st.grade if st }}"></div>
+<div><label>Date of birth</label><input name="dob" type="date" value="{{ st.dob if st }}"></div>
+<div><label>Gender</label><input name="gender" value="{{ st.gender if st }}"></div></div>
+<label>Address</label><input name="address" value="{{ st.address if st }}" style="width:100%">
+<div class="row"><div><label>City</label><input name="city" value="{{ st.city if st }}"></div><div><label>State</label><input name="state" value="{{ st.state if st }}"></div>
+<div><label>ZIP</label><input name="zip" value="{{ st.zip if st }}"></div></div>
+<label>Photo</label><input type="file" name="photo" accept="image/*">
+{% if not (st and st.id) %}<label>Add to class</label><select name="class_id"><option value="">—</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.name }} (Gr {{ c.grade }})</option>{% endfor %}</select>{% endif %}
+{% if st and st.id %}<label class="inline"><input type="checkbox" name="active" value="1" {{ 'checked' if st.active }}> Active (uncheck when a student leaves the school)</label>{% endif %}
+<label>Notes</label><textarea name="notes">{{ st.notes if st }}</textarea></div>
+<div class="card"><h2>⚕️ Emergency medical information</h2>
+<label>Allergies</label><textarea name="allergies">{{ st.allergies if st }}</textarea>
+<label>Medical conditions</label><textarea name="medical_conditions">{{ st.medical_conditions if st }}</textarea>
+<label>Medications</label><textarea name="medications">{{ st.medications if st }}</textarea>
+<div class="row"><div><label>Doctor</label><input name="doctor_name" value="{{ st.doctor_name if st }}"></div>
+<div><label>Doctor phone</label><input name="doctor_phone" value="{{ st.doctor_phone if st }}"></div></div>
+<label>Emergency instructions</label><textarea name="emergency_notes">{{ st.emergency_notes if st }}</textarea></div></div>
+<div class="card"><h2>Parents / guardians / emergency contacts</h2><div id="contacts">
+{% set cs = (st.contacts|list if st else []) %}
+{% for i in range([cs|length + 1, 3]|max) %}{% set c = cs[i] if i < cs|length else none %}
+<div class="contact-row"><div><label>Name</label><input name="c_name" value="{{ c.name if c }}"></div>
+<div><label>Relationship</label><input name="c_rel" value="{{ c.relationship_ if c }}" placeholder="Mother, Father..."></div>
+<div><label>Phone</label><input name="c_phone" type="tel" value="{{ c.phone if c }}"></div>
+<div><label>Alt phone</label><input name="c_alt" type="tel" value="{{ c.alt_phone if c }}"></div>
+<div><label>Email</label><input name="c_email" type="email" value="{{ c.email if c }}"></div>
+<div><label class="inline"><input type="checkbox" name="c_emerg" value="{{ i }}" {{ 'checked' if (not c or c.is_emergency) }}> Emergency</label>
+<label class="inline"><input type="checkbox" name="c_pickup" value="{{ i }}" {{ 'checked' if (not c or c.can_pickup) }}> May pick up</label></div></div>
+{% endfor %}</div><p class="small muted">Save to get another blank contact row. Clear a name and phone to remove a contact.</p></div>
+<p class="actions"><button>Save student</button>{% if st and st.id %}<a class="btn secondary" href="{{ url_for('student_view', sid=st.id) }}">Cancel</a>{% endif %}</p>
+</form>{% endblock %}

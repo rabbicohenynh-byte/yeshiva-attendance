@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block content %}<h1>Users</h1>
+<div class="grid g2"><div class="card"><table><tr><th>Username</th><th>Role</th><th></th></tr>
+{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ u.role }}</td><td>{% if u.id != g.user.id %}
+<form method="post" onsubmit="return confirm('Delete user?')"><button class="danger small" name="delete" value="{{ u.id }}">Delete</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Add user / reset password</h2><form method="post">
+<label>Username</label><input name="username" required><label>Password</label><input name="password" type="password" required minlength="8">
+<label>Role</label><select name="role"><option value="staff">Staff (office / teacher)</option><option value="admin">Admin</option></select>
+<p><button>Save</button></p></form><p class="small muted">Admins can also manage school years, users and download backups.</p>
+<p><a class="btn secondary" href="{{ url_for('backup') }}">Download full backup (.zip)</a></p></div></div>{% endblock %}
