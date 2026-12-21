@@ -48,6 +48,7 @@ CLASS_FIELDS = {
     "grade": ["grade", "grade level"],
     "room": ["room", "room number"],
     "period": ["period", "per", "block"],
+    "session": ["session", "am pm", "am/pm", "morning afternoon", "time of day", "shift"],
     "subject": ["subject", "course name"],
     "teacher_name": ["teacher", "teacher name", "instructor"],
     "teacher_email": ["teacher email", "email"],
@@ -244,15 +245,29 @@ def _import_class(db, row, get, year_id, stats):
     db.flush()
     teacher = _find_or_create_teacher(db, get(row, "teacher_name"), get(row, "teacher_email"))
     period = get(row, "period") or "1"
-    if teacher or get(row, "period"):
+    sess = _session(get(row, "session")) or _session(period)
+    if sess and not get(row, "period"):
+        period = sess
+    if teacher or get(row, "period") or sess:
         cp = db.query(ClassPeriod).filter_by(class_id=cls.id, period=period).first()
         if not cp:
             cp = ClassPeriod(class_id=cls.id, period=period)
             db.add(cp)
         cp.teacher_id = teacher.id if teacher else cp.teacher_id
         cp.subject = get(row, "subject") or cp.subject
+        if sess:
+            cp.session = sess
     db.flush()
     stats["created" if created else "updated"] += 1
+
+
+def _session(v: str) -> str:
+    v = (v or "").strip().lower()
+    if v in ("am", "a.m.", "morning", "morn"):
+        return "AM"
+    if v in ("pm", "p.m.", "afternoon", "aft"):
+        return "PM"
+    return ""
 
 
 def _import_enrollment(db, row, get, year_id, stats):

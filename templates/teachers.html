@@ -1,12 +1,18 @@
 {% extends 'base.html' %}{% block content %}<h1>Teachers</h1>
-<div class="grid g2"><div class="card table-wrap"><table><tr><th>Name</th><th>Email</th><th>Sheet template</th><th>Classes</th><th></th></tr>
-{% for t in teachers %}<tr {% if not t.active %}class="muted"{% endif %}><td>{{ t.full_name }}{% if not t.active %} (inactive){% endif %}</td><td class="small">{{ t.email }}</td>
-<td class="small">{{ t.template.name if t.template else 'School default' }}</td>
-<td class="small">{% for a in t.assignments if a.school_class.school_year_id == cur_year.id %}<a href="{{ url_for('class_view', cid=a.class_id) }}">{{ a.school_class.name }}</a> P{{ a.period }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<div class="grid g2"><div class="card table-wrap"><table><tr><th>Name</th><th>Classes</th><th>Login</th><th>Texts</th><th></th></tr>
+{% for t in teachers %}<tr {% if not t.active %}class="muted"{% endif %}><td>{{ t.full_name }}{% if not t.active %} (inactive){% endif %}<div class="small muted">{{ t.email }}</div>
+<div class="small muted">Template: {{ t.template.name if t.template else 'School default' }}</div></td>
+<td class="small">{% for a in t.assignments if a.school_class.school_year_id == cur_year.id %}<a href="{{ url_for('class_view', cid=a.class_id) }}">{{ a.school_class.name }}</a> {{ a.when }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+<td class="small">{% if logins.get(t.id) %}<code>{{ logins[t.id].username }}</code>{% else %}<span class="muted">none</span>{% endif %}</td>
+<td class="small">{% if t.sms_opt_in and t.phone %}📱 {{ t.phone }}{% else %}<span class="muted">off</span>{% endif %}</td>
 <td><a class="small" href="?edit={{ t.id }}">Edit</a></td></tr>{% else %}<tr><td class="muted">No teachers yet.</td></tr>{% endfor %}</table></div>
-<div class="card"><h2>{{ 'Edit ' ~ edit.full_name if edit else 'Add teacher' }}</h2><form method="post">{% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
+<div class="card"><h2>{{ 'Edit ' ~ edit.full_name if edit else 'Add teacher' }}</h2><form method="post" autocomplete="off">{% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
 <div class="row"><div><label>First name</label><input name="first_name" value="{{ edit.first_name if edit }}" required></div><div><label>Last name</label><input name="last_name" value="{{ edit.last_name if edit }}" required></div></div>
-<div class="row"><div><label>Email</label><input name="email" type="email" value="{{ edit.email if edit }}"></div><div><label>Phone</label><input name="phone" value="{{ edit.phone if edit }}"></div></div>
+<div class="row"><div><label>Email</label><input name="email" type="email" value="{{ edit.email if edit }}"></div><div><label>Mobile phone</label><input name="phone" type="tel" value="{{ edit.phone if edit }}"></div></div>
+<label class="inline"><input type="checkbox" name="sms_opt_in" value="1" {{ 'checked' if edit and edit.sms_opt_in }}> Receives daily attendance texts (teacher agreed to get them)</label>
 <label>Attendance sheet template</label><select name="template_id"><option value="">School default</option>{% for tp in templates %}<option value="{{ tp.id }}" {{ 'selected' if edit and edit.template_id==tp.id }}>{{ tp.name }}</option>{% endfor %}</select>
 {% if edit %}<label class="inline"><input type="checkbox" name="active" value="1" {{ 'checked' if edit.active }}> Active</label>{% endif %}
+<h3>Teacher login</h3><p class="small muted">The teacher will only see their own classes and students.{% if edit and logins.get(edit.id) %} Leave password blank to keep it.{% endif %}</p>
+<div class="row"><div><label>Username</label><input name="login_username" value="{{ logins[edit.id].username if edit and logins.get(edit.id) else '' }}" placeholder="{{ edit.email if edit and edit.email else 'e.g. jsmith' }}"></div>
+<div><label>{{ 'New password' if edit and logins.get(edit.id) else 'Password' }} (8+ chars)</label><input name="login_password" type="password" autocomplete="new-password"></div></div>
 <p class="actions"><button>Save</button>{% if edit %}<a class="btn secondary" href="{{ url_for('teachers') }}">Cancel</a>{% endif %}</p></form></div></div>{% endblock %}

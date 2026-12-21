@@ -40,7 +40,9 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(80), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(20), default="admin")  # admin | staff
+    role: Mapped[str] = mapped_column(String(20), default="admin")  # admin | staff | teacher
+    teacher_id: Mapped[int | None] = mapped_column(ForeignKey("teachers.id", ondelete="CASCADE"), nullable=True)
+    teacher: Mapped["Teacher | None"] = relationship()
 
 
 class SchoolYear(Base):
@@ -97,6 +99,7 @@ class Teacher(Base):
     phone: Mapped[str] = mapped_column(String(40), default="")
     template_id: Mapped[int | None] = mapped_column(ForeignKey("templates.id", ondelete="SET NULL"), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sms_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     template: Mapped[Template | None] = relationship()
     assignments: Mapped[list["ClassPeriod"]] = relationship(back_populates="teacher")
 
@@ -125,6 +128,9 @@ class SchoolClass(Base):
                       key=lambda s: (s.last_name.lower(), s.first_name.lower()))
 
 
+SESSION_NAMES = {"AM": "Morning", "PM": "Afternoon"}
+
+
 class ClassPeriod(Base):
     """A teacher assigned to a class for a period. One class can have many teachers/periods."""
     __tablename__ = "class_periods"
@@ -133,16 +139,21 @@ class ClassPeriod(Base):
     teacher_id: Mapped[int | None] = mapped_column(ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True)
     period: Mapped[str] = mapped_column(String(20), default="1")
     subject: Mapped[str] = mapped_column(String(80), default="")
+    session: Mapped[str] = mapped_column(String(2), default="")  # AM | PM | "" (not a morning/afternoon slot)
     template_id: Mapped[int | None] = mapped_column(ForeignKey("templates.id", ondelete="SET NULL"), nullable=True)
     school_class: Mapped[SchoolClass] = relationship(back_populates="periods")
     teacher: Mapped[Teacher | None] = relationship(back_populates="assignments")
     template: Mapped[Template | None] = relationship()
 
     @property
+    def when(self):
+        return SESSION_NAMES.get(self.session) or f"Period {self.period}"
+
+    @property
     def label(self):
         t = self.teacher.full_name if self.teacher else "No teacher"
         subj = f" {self.subject}" if self.subject else ""
-        return f"{self.school_class.name} · P{self.period}{subj} · {t}"
+        return f"{self.school_class.name} · {self.when}{subj} · {t}"
 
     def effective_template(self, db) -> Template:
         if self.template:
@@ -245,6 +256,7 @@ class Scan(Base):
     __tablename__ = "scans"
     id: Mapped[int] = mapped_column(primary_key=True)
     batch: Mapped[str] = mapped_column(String(40))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     original_name: Mapped[str] = mapped_column(String(200), default="")
     page_index: Mapped[int] = mapped_column(Integer, default=0)
     sheet_id: Mapped[str | None] = mapped_column(ForeignKey("sheets.id", ondelete="SET NULL"), nullable=True)
@@ -290,8 +302,65 @@ class Attendance(Base):
     class_period: Mapped[ClassPeriod] = relationship()
 
 
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+
+
+class TextLog(Base):
+    """Every daily text sent (or attempted). Unique per day/slot/recipient so nothing is sent twice."""
+    __tablename__ = "text_log"
+    __table_args__ = (UniqueConstraint("day", "slot", "recipient"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    slot: Mapped[str] = mapped_column(String(12))  # morning | afternoon
+    recipient: Mapped[str] = mapped_column(String(80))  # "teacher:<id>" or "office:<phone>"
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="")  # sent | failed | test | skipped
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+def get_setting(db, key, default=""):
+    row = db.get(Setting, key)
+    return row.value if row is not None else default
+
+
+def set_setting(db, key, value):
+    row = db.get(Setting, key)
+    if row is None:
+        db.add(Setting(key=key, value=str(value)))
+    else:
+        row.value = str(value)
+
+
+def _migrate():
+    """Add columns that were introduced after a database was created (SQLite ALTER TABLE ADD COLUMN)."""
+    if not DB_URL.startswith("sqlite"):
+        return
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                ddl_type = col.type.compile(engine.dialect)
+                default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                if isinstance(default, bool):
+                    default = int(default)
+                dflt = f" DEFAULT {default!r}" if default is not None else ""
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl_type}{dflt}'))
+
+
 def init_db():
     Base.metadata.create_all(engine)
+    _migrate()
     with SessionLocal() as db:
         if not db.query(Template).first():
             db.add(Template(name="Standard daily", statuses_json=json.dumps(DEFAULT_STATUSES), is_default=True,

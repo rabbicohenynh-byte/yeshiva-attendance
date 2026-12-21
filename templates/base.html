@@ -10,14 +10,16 @@
     <a href="{{ url_for('scan_upload') }}" class="{{ 'on' if ep.startswith('scan') }}">Scan</a>
     <a href="{{ url_for('review') }}" class="{{ 'on' if ep=='review' }}">Review{% if pending_reviews %}<span class="badge-count">{{ pending_reviews }}</span>{% endif %}</a>
     <a href="{{ url_for('print_sheets') }}" class="{{ 'on' if ep.startswith('print') or ep.startswith('sheet') }}">Print</a>
-    <a href="{{ url_for('classes') }}" class="{{ 'on' if ep.startswith('class') or ep=='years' }}">Classes</a>
+    <a href="{{ url_for('classes') }}" class="{{ 'on' if ep.startswith('class') or ep=='years' }}">{{ 'My classes' if is_teacher else 'Classes' }}</a>
     <a href="{{ url_for('students') }}" class="{{ 'on' if ep.startswith('student') or ep.startswith('photo') }}">Students</a>
-    <a href="{{ url_for('teachers') }}" class="{{ 'on' if ep=='teachers' }}">Teachers</a>
-    <a href="{{ url_for('templates_list') }}" class="{{ 'on' if ep.startswith('template') }}">Templates</a>
+    {% if not is_teacher %}<a href="{{ url_for('teachers') }}" class="{{ 'on' if ep=='teachers' }}">Teachers</a>
+    <a href="{{ url_for('templates_list') }}" class="{{ 'on' if ep.startswith('template') }}">Templates</a>{% endif %}
     <a href="{{ url_for('reports') }}" class="{{ 'on' if ep in ('reports','chronic') }}">Reports</a>
-    <a href="{{ url_for('import_data') }}" class="{{ 'on' if ep.startswith('import') }}">Import</a>
+    {% if not is_teacher %}<a href="{{ url_for('import_data') }}" class="{{ 'on' if ep.startswith('import') }}">Import</a>{% endif %}
+    {% if g.user and g.user.role=='admin' %}<a href="{{ url_for('texts') }}" class="{{ 'on' if ep=='texts' }}">Texts</a>{% endif %}
   </nav>
-  <div class="right">{% if cur_year %}<a href="{{ url_for('years') }}">{{ cur_year.name }}</a>{% endif %}
+  <div class="right">{% if cur_year %}{% if is_teacher %}<span>{{ cur_year.name }}</span>{% else %}<a href="{{ url_for('years') }}">{{ cur_year.name }}</a>{% endif %}{% endif %}
+    <a href="{{ url_for('account') }}" title="Change password">{{ g.user.teacher.full_name if g.user and g.user.teacher else (g.user.username if g.user) }}</a>
     {% if g.user and g.user.role=='admin' %}<a href="{{ url_for('users') }}">Users</a>{% endif %}
     <a href="{{ url_for('logout') }}">Sign out</a></div>
 </header>

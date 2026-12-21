@@ -12,9 +12,9 @@ python app.py
 Open http://localhost:5000. The first visit asks you to create the admin account.
 Other devices on the school network (iPads, phones) use `http://<this-computer's-IP>:5000`.
 
-To try it with sample data first, run `python demo_data.py` before `python app.py`, then sign in as **admin / password123**.
+To try it with sample data first, run `python demo_data.py` before `python app.py`, then sign in as **admin / password123**, or as a teacher: **smith / teacher123** (morning) or **ortiz / teacher123** (afternoon).
 
-Run the tests: `python tests/test_omr.py && python tests/test_app.py`
+Run the tests: `python tests/test_omr.py && python tests/test_app.py && python tests/test_teachers_texts.py`
 
 ## Daily workflow
 
@@ -44,6 +44,40 @@ The four **corner squares** let the scanner straighten tilted photos and pages s
 - Online attendance entry, for when a sheet isn't available.
 - User accounts (admin and staff), and a full backup download as a ZIP.
 
+## Teacher logins
+
+Go to *Teachers → Edit* and fill in **Username** and **Password** under "Teacher login", or use *Users* and choose the role **Teacher**. A teacher who signs in sees only:
+- their own classes and the students in them, including contacts and the emergency card (read-only)
+- their own sheets to print and scan, their review items, and reports for their classes
+- a **"Before your session"** box on the *Today* page showing who the previous teacher marked absent or tardy
+
+Teachers cannot edit rosters, students, templates, other teachers, imports or settings. Office **staff** see everything; **admins** can also manage users, school years, texts and backups. Anyone can change their own password by clicking their name at the top right.
+
+## Morning and afternoon teachers
+
+When you add a class, pick a **Morning teacher** and an **Afternoon teacher**. Each one gets their own sheet. On an existing class, set each row's **Session** to Morning or Afternoon. Class imports accept a `Session` column (Morning/Afternoon or AM/PM).
+
+## Daily texts (admin → *Texts*)
+
+| When (adjustable) | Who gets it | What it says |
+|---|---|---|
+| 7:30 am | each **morning** teacher | who was absent, excused or tardy in their class during the **previous school day's afternoon** |
+| 12:15 pm | each **afternoon** teacher | who was absent, excused or tardy in their class **this morning** |
+| both | optional office numbers | the same, for every class |
+
+Example: `Afternoon update Mon 12/21 - this morning: 3A: Absent (1): Maya L.; Tardy (1): Liam S. 4B: morning attendance not turned in yet.`
+
+Setup:
+1. On each teacher, enter a mobile number and tick **Receives daily texts**.
+2. Create a Twilio account, buy a local number, and complete the **A2P 10DLC** registration (brand + campaign). This is a US carrier requirement and approval can take a few days to a few weeks. Describe the use as *"Internal staff notifications: daily attendance summaries to teachers who opted in."*
+3. Paste the Account SID, Auth Token and From number on the *Texts* page. Use **Send test** to try it.
+4. Leave **Live** off for a few days and compare the previews and log with what really happened. Then turn on **Live** and **Send automatically**.
+5. Add holidays to **No-school days**. Weekends are skipped automatically.
+
+The schedule runs inside the app, so the app must be running at those times. If you would rather use Windows Task Scheduler or cron, run `python notify.py morning` / `python notify.py afternoon` (add `--dry` to preview). Nobody is texted twice for the same day. Replies of STOP are handled by Twilio.
+
+**Privacy:** texts show *first name + last initial* by default. Texts go to personal phones, so consider getting teachers' written opt-in and checking your district's policy.
+
 ## Deployment notes
 
 - Data is stored in `data/` (a SQLite database, photos and scan images). Back up this folder, or use *Users → Download full backup*.
@@ -60,3 +94,4 @@ The four **corner squares** let the scanner straighten tilted photos and pages s
 | `sheets.py` | PDF generation for sheets and badges |
 | `omr.py` | Scanner: corner-marker alignment, QR reading, bubble reading |
 | `importer.py` | CSV/Excel import with column matching |
+| `notify.py` | Daily morning/afternoon texts (Twilio) and their scheduler |

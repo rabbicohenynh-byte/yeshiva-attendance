@@ -1,0 +1,37 @@
+{% extends 'base.html' %}{% block content %}<h1>Daily texts</h1>
+<p class="muted">Afternoon teachers get a text listing who was absent from their class this morning. Morning teachers get a text listing who was absent from their class during the previous school day's afternoon. Teachers must be marked <b>“receives daily texts”</b> and have a mobile number on the <a href="{{ url_for('teachers') }}">Teachers</a> page.</p>
+{% if s.sms_enabled != '1' %}<div class="flash error">Automatic texts are OFF. Turn them on below when you're ready.</div>
+{% elif s.sms_live != '1' %}<div class="flash error">TEST MODE: texts are written and logged below but not actually sent.</div>
+{% else %}<div class="flash ok">Live: texts go out every school day at {{ s.sms_morning_time }} and {{ s.sms_afternoon_time }}.</div>{% endif %}
+<form method="post" class="grid g2"><input type="hidden" name="action" value="settings">
+<div class="card"><h2>Schedule</h2>
+<label class="inline"><input type="checkbox" name="sms_enabled" value="1" {{ 'checked' if s.sms_enabled=='1' }}> Send automatically every school day</label><br>
+<label class="inline"><input type="checkbox" name="sms_live" value="1" {{ 'checked' if s.sms_live=='1' }}> Live (uncheck = test mode, nothing is sent)</label>
+<div class="row"><div><label>Morning text at</label><input type="time" name="sms_morning_time" value="{{ s.sms_morning_time }}"></div>
+<div><label>Afternoon text at</label><input type="time" name="sms_afternoon_time" value="{{ s.sms_afternoon_time }}"></div></div>
+<p class="small muted">Set the afternoon time <b>after</b> morning sheets are usually scanned. If a class's morning attendance isn't in yet, the text says so.</p>
+<label>Names in texts</label><select name="sms_name_format"><option value="initial" {{ 'selected' if s.sms_name_format=='initial' }}>First name + last initial (Maya L.) — recommended for privacy</option>
+<option value="full" {{ 'selected' if s.sms_name_format=='full' }}>Full name</option></select>
+<label class="inline"><input type="checkbox" name="sms_include_tardy" value="1" {{ 'checked' if s.sms_include_tardy=='1' }}> Include tardies</label>
+<label>No-school days (no texts) — one date per line, YYYY-MM-DD. Weekends are skipped automatically.</label><textarea name="sms_no_school_dates" rows="4">{{ s.sms_no_school_dates }}</textarea>
+<label>Office numbers that get a school-wide summary (optional, comma separated)</label><input name="sms_office_numbers" value="{{ s.sms_office_numbers }}" style="width:100%">
+<label>App web address to add as a link (optional)</label><input name="sms_app_url" value="{{ s.sms_app_url }}" placeholder="https://attendance.myschool.org" style="width:100%"></div>
+<div class="card"><h2>Twilio account</h2><p class="small">Sign up at twilio.com, buy a phone number, and complete the US “A2P 10DLC” registration (Twilio walks you through it). Then paste the details here.</p>
+<label>Account SID</label><input name="twilio_sid" value="{{ s.twilio_sid }}" placeholder="AC…" style="width:100%">
+<label>Auth Token {% if token_from_env %}(set by server environment){% elif token_set %}(saved — leave blank to keep){% endif %}</label><input name="twilio_token" type="password" autocomplete="new-password" style="width:100%">
+<label>From number or Messaging Service SID</label><input name="twilio_from" value="{{ s.twilio_from }}" placeholder="+15551234567 or MG…" style="width:100%">
+<p><button>Save settings</button></p></div></form>
+<form method="post" class="card actions"><input type="hidden" name="action" value="test"><b>Send a test text to:</b> <input name="test_phone" type="tel" placeholder="(555) 123-4567"><button class="secondary">Send test</button></form>
+<div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">Preview</h2></div>
+<form method="get" class="actions" style="justify-content:flex-end"><input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()"></form></div>
+{% if no_school %}<p class="muted">No school on {{ day }} — no texts will be sent.</p>{% endif %}
+{% for slot in ['morning', 'afternoon'] %}<h3>{{ slot|capitalize }} texts ({{ previews[slot]|length }})</h3>
+<table>{% for m in previews[slot] %}<tr><td style="width:180px"><b>{{ m.name }}</b><br><span class="small {{ 'muted' if m.phone else '' }}" style="{{ '' if m.phone else 'color:var(--bad)' }}">{{ m.phone or ('Won\'t send: ' ~ m.why_no_phone) }}</span></td>
+<td class="small">{{ m.body }} <span class="muted">({{ m.body|length }} chars, {{ ((m.body|length - 1) // 153 + 1) if m.body|length > 160 else 1 }} SMS)</span></td></tr>
+{% else %}<tr><td class="muted">No {{ 'morning' if slot=='morning' else 'afternoon' }} teachers. Mark class sessions as Morning/Afternoon on each class page.</td></tr>{% endfor %}</table>
+<form method="post" class="actions"><input type="hidden" name="date" value="{{ day.isoformat() }}"><button class="small" name="action" value="send_{{ slot }}">Send {{ slot }} texts for {{ day.strftime('%b %d') }} now{{ '' if s.sms_live=='1' else ' (test mode)' }}</button>
+<label class="inline small"><input type="checkbox" name="resend" value="1"> resend to people who already got it</label></form>{% endfor %}</div>
+<div class="card table-wrap"><h2>Sent log</h2><table><tr><th>When</th><th>Day / slot</th><th>To</th><th>Status</th><th>Message</th></tr>
+{% for l in logs %}<tr><td class="small">{{ l.created_at.strftime('%b %d %H:%M') }}</td><td class="small">{{ l.day.strftime('%m/%d') }} {{ l.slot }}</td><td class="small">{{ l.phone }}</td>
+<td><span class="pill c-{{ {'sent':'present','test':'excused','failed':'absent'}.get(l.status, 'none') }}">{{ l.status }}</span><div class="small muted">{{ l.error }}</div></td><td class="small">{{ l.body }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing sent yet.</td></tr>{% endfor %}</table></div>{% endblock %}

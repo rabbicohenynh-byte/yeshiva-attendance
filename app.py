@@ -23,10 +23,12 @@ from werkzeug.utils import secure_filename
 
 import importer
 import layout as L
+import notify
 import omr
 import sheets
-from models import (CATEGORIES, DATA_DIR, Attendance, ClassPeriod, Contact, Enrollment, Scan, ScanRow, SchoolClass,
-                    SchoolYear, SessionLocal, Sheet, Student, Teacher, Template, User, current_year, init_db)
+from models import (CATEGORIES, DATA_DIR, SESSION_NAMES, Attendance, ClassPeriod, Contact, Enrollment, Scan, ScanRow,
+                    SchoolClass, SchoolYear, SessionLocal, Sheet, Student, Teacher, Template, TextLog, User,
+                    current_year, get_setting, init_db, set_setting)
 
 PHOTO_DIR = os.path.join(DATA_DIR, "photos")
 SCAN_DIR = os.path.join(DATA_DIR, "scans")
@@ -46,6 +48,15 @@ def _secret_key():
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY") or _secret_key(), MAX_CONTENT_LENGTH=512 * 1024 * 1024)
 init_db()
+if os.environ.get("ATTENDANCE_SCHEDULER", "1") != "0":
+    notify.start_scheduler()  # sends the daily morning/afternoon texts at the times set on the Texts page
+
+# Pages a teacher login may open. Every one of them also checks that the class/student is the teacher's own.
+TEACHER_ENDPOINTS = {
+    "dashboard", "logout", "account", "students", "student_view", "emergency_card", "photo", "badges", "classes",
+    "class_view", "print_sheets", "print_one", "sheets_list", "sheet_reprint", "scan_upload", "scan_batch",
+    "scan_detail", "scan_img", "review", "take_attendance", "reports", "chronic",
+}
 
 
 # ---------------------------------------------------------------- helpers
@@ -63,6 +74,8 @@ def _open_db():
     if not g.user:
         session.clear()
         return redirect(url_for("login"))
+    if g.user.role == "teacher" and request.endpoint not in TEACHER_ENDPOINTS:
+        abort(403)
 
 
 @app.teardown_request
@@ -81,15 +94,58 @@ def admin_required(fn):
     return wrapper
 
 
+def is_teacher() -> bool:
+    return getattr(g, "user", None) is not None and g.user.role == "teacher"
+
+
+def my_cp_ids(db) -> set[int] | None:
+    """Class-period ids the signed-in user may see. None = everything (admin / office staff)."""
+    if not is_teacher():
+        return None
+    if not g.user.teacher_id:
+        return set()
+    return {i for (i,) in db.query(ClassPeriod.id).filter(ClassPeriod.teacher_id == g.user.teacher_id)}
+
+
+def my_class_ids(db) -> set[int] | None:
+    ids = my_cp_ids(db)
+    if ids is None:
+        return None
+    return {c for (c,) in db.query(ClassPeriod.class_id).filter(ClassPeriod.id.in_(ids or [0]))}
+
+
+def require_class(db, class_id):
+    allowed = my_class_ids(db)
+    if allowed is not None and class_id not in allowed:
+        abort(403)
+
+
+def require_cp(db, cp_id):
+    allowed = my_cp_ids(db)
+    if allowed is not None and cp_id not in allowed:
+        abort(403)
+
+
+def require_student(db, st: Student):
+    allowed = my_class_ids(db)
+    if allowed is not None and not any(e.class_id in allowed for e in st.enrollments):
+        abort(403)
+
+
 @app.context_processor
 def _ctx():
     db = getattr(g, "db", None)
     pending = 0
     year = None
-    if db is not None and session.get("uid"):
-        pending = db.query(ScanRow).filter_by(flagged=True, resolved=False).count()
+    if db is not None and session.get("uid") and getattr(g, "user", None) is not None:
+        q = db.query(ScanRow).filter_by(flagged=True, resolved=False)
+        cps = my_cp_ids(db)
+        if cps is not None:
+            q = q.join(Scan).join(Sheet).filter(Sheet.class_period_id.in_(cps or [0]))
+        pending = q.count()
         year = current_year(db)
-    return {"pending_reviews": pending, "cur_year": year, "today": date.today(), "CATEGORIES": CATEGORIES}
+    return {"pending_reviews": pending, "cur_year": year, "today": date.today(), "CATEGORIES": CATEGORIES,
+            "is_teacher": is_teacher(), "SESSION_NAMES": SESSION_NAMES}
 
 
 def parse_date(s, default=None):
@@ -140,8 +196,16 @@ def year_classes(db, year_id=None):
 
 def year_periods(db, year_id=None):
     year_id = year_id or current_year(db).id
-    return (db.query(ClassPeriod).join(SchoolClass).filter(SchoolClass.school_year_id == year_id)
-            .order_by(SchoolClass.grade, SchoolClass.name, ClassPeriod.period).all())
+    q = db.query(ClassPeriod).join(SchoolClass).filter(SchoolClass.school_year_id == year_id)
+    cps = my_cp_ids(db)
+    if cps is not None:
+        q = q.filter(ClassPeriod.id.in_(cps or [0]))
+    return q.order_by(SchoolClass.grade, SchoolClass.name, ClassPeriod.period).all()
+
+
+def visible_classes(db, year_id=None):
+    allowed = my_class_ids(db)
+    return [c for c in year_classes(db, year_id) if allowed is None or c.id in allowed]
 
 
 # ---------------------------------------------------------------- auth
@@ -196,11 +260,35 @@ def users():
             if not u:
                 u = User(username=request.form["username"].strip())
                 g.db.add(u)
+            if len(request.form["password"]) < 8:
+                flash("Password must be at least 8 characters.", "error")
+                return redirect(url_for("users"))
             u.password_hash = generate_password_hash(request.form["password"])
             u.role = request.form.get("role", "staff")
+            u.teacher_id = int(request.form["teacher_id"]) if u.role == "teacher" and request.form.get("teacher_id") else None
+            if u.role == "teacher" and not u.teacher_id:
+                g.db.rollback()
+                flash("Pick which teacher this login belongs to.", "error")
+                return redirect(url_for("users"))
         g.db.commit()
         return redirect(url_for("users"))
-    return render_template("users.html", users=g.db.query(User).order_by(User.username).all())
+    return render_template("users.html", users=g.db.query(User).order_by(User.username).all(),
+                           teachers=g.db.query(Teacher).filter_by(active=True).order_by(Teacher.last_name).all())
+
+
+@app.route("/account", methods=["GET", "POST"])
+def account():
+    if request.method == "POST":
+        if not check_password_hash(g.user.password_hash, request.form["current"]):
+            flash("Current password is wrong.", "error")
+        elif len(request.form["new"]) < 8:
+            flash("New password must be at least 8 characters.", "error")
+        else:
+            g.user.password_hash = generate_password_hash(request.form["new"])
+            g.db.commit()
+            flash("Password changed.", "ok")
+        return redirect(url_for("account"))
+    return render_template("account.html")
 
 
 # ---------------------------------------------------------------- dashboard
@@ -209,6 +297,7 @@ def dashboard():
     db = g.db
     day = parse_date(request.args.get("date"))
     periods = year_periods(db)
+    cps = my_cp_ids(db)
     counts = defaultdict(Counter)
     for cp_id, cat, n in (db.query(Attendance.class_period_id, Attendance.category, func.count())
                           .filter(Attendance.day == day).group_by(Attendance.class_period_id, Attendance.category)):
@@ -217,15 +306,29 @@ def dashboard():
     for cp in periods:
         c = counts.get(cp.id, Counter())
         rows.append({"cp": cp, "counts": c, "taken": sum(c.values()) > 0, "roster": len(cp.school_class.students)})
-    absent = (db.query(Attendance).filter(Attendance.day == day, Attendance.category.in_(["absent", "excused"]))
-              .join(Student).order_by(Student.last_name).all())
+    aq = db.query(Attendance).filter(Attendance.day == day, Attendance.category.in_(["absent", "excused"]))
+    if cps is not None:
+        aq = aq.filter(Attendance.class_period_id.in_(cps or [0]))
+    absent = aq.join(Student).order_by(Student.last_name).all()
+    # "Before your session" panel: what the previous teacher recorded for each of my AM/PM classes
+    handoff = []
+    fmt = notify.setting(db, "sms_name_format")
+    for cp in periods:
+        if cp.session == "PM":
+            handoff.append((cp, "This morning", notify.class_status(db, cp.school_class, "AM", day, "full", True)))
+        elif cp.session == "AM":
+            prev = notify.previous_school_day(db, day)
+            handoff.append((cp, f"{prev.strftime('%a %m/%d')} afternoon",
+                            notify.class_status(db, cp.school_class, "PM", prev, "full", True)))
     seen, absent_students = set(), []
     for a in absent:
         if a.student_id not in seen:
             seen.add(a.student_id)
             absent_students.append(a)
-    return render_template("dashboard.html", day=day, rows=rows, absent=absent_students,
-                           n_students=db.query(Student).filter_by(active=True).count(),
+    n_students = (db.query(Student).filter_by(active=True).count() if cps is None else
+                  len({s.id for cp in periods for s in cp.school_class.students}))
+    return render_template("dashboard.html", day=day, rows=rows, absent=absent_students, handoff=handoff,
+                           n_students=n_students,
                            missing=sum(1 for r in rows if not r["taken"]))
 
 
@@ -239,6 +342,9 @@ def students():
         like = f"%{s}%"
         q = q.filter(or_(Student.first_name.ilike(like), Student.last_name.ilike(like), Student.code.ilike(like),
                          Student.preferred_name.ilike(like)))
+    allowed = my_class_ids(db)
+    if allowed is not None:
+        q = q.filter(Student.id.in_(db.query(Enrollment.student_id).filter(Enrollment.class_id.in_(allowed or [0]))))
     if request.args.get("class_id"):
         q = q.join(Enrollment).filter(Enrollment.class_id == int(request.args["class_id"]))
     if request.args.get("grade"):
@@ -251,7 +357,7 @@ def students():
         q = q.filter(~Student.id.in_(enrolled))
     rows = q.order_by(Student.last_name, Student.first_name).all()
     grades = sorted({g_ for (g_,) in db.query(Student.grade).distinct() if g_})
-    return render_template("students.html", students=rows, classes=year_classes(db), grades=grades)
+    return render_template("students.html", students=rows, classes=visible_classes(db), grades=grades)
 
 
 STUDENT_TEXT_FIELDS = ["code", "first_name", "last_name", "preferred_name", "dob", "gender", "grade", "address", "city",
@@ -327,6 +433,7 @@ def attendance_summary(records):
 def student_view(sid):
     db = g.db
     st = db.get(Student, sid) or abort(404)
+    require_student(db, st)
     start = parse_date(request.args.get("start"), date.today() - timedelta(days=90))
     end = parse_date(request.args.get("end"), date.today())
     recs = (db.query(Attendance).filter(Attendance.student_id == sid, Attendance.day.between(start, end))
@@ -372,6 +479,9 @@ def student_classes(sid):
 
 @app.route("/photos/<path:name>")
 def photo(name):
+    if is_teacher():
+        st = g.db.query(Student).filter_by(photo=name).first() or abort(404)
+        require_student(g.db, st)
     return send_from_directory(PHOTO_DIR, name)
 
 
@@ -406,10 +516,14 @@ def badges():
     db = g.db
     if request.args.get("class_id"):
         cls = db.get(SchoolClass, int(request.args["class_id"])) or abort(404)
+        require_class(db, cls.id)
         studs = [(s, cls.name) for s in cls.students]
     elif request.args.get("sid"):
         s = db.get(Student, int(request.args["sid"])) or abort(404)
+        require_student(db, s)
         studs = [(s, "")]
+    elif is_teacher():
+        abort(403)
     else:
         studs = [(s, "") for s in db.query(Student).filter_by(active=True).order_by(Student.last_name)]
     data = [{"name": s.display_name, "code": s.code, "grade": s.grade, "class_name": c,
@@ -421,6 +535,7 @@ def badges():
 @app.route("/students/<int:sid>/emergency")
 def emergency_card(sid):
     st = g.db.get(Student, sid) or abort(404)
+    require_student(g.db, st)
     return render_template("emergency_card.html", st=st)
 
 
@@ -430,7 +545,7 @@ def classes():
     db = g.db
     years = db.query(SchoolYear).order_by(SchoolYear.name.desc()).all()
     yid = int(request.args.get("year_id") or current_year(db).id)
-    return render_template("classes.html", classes=year_classes(db, yid), years=years, year_id=yid,
+    return render_template("classes.html", classes=visible_classes(db, yid), years=years, year_id=yid,
                            teachers=db.query(Teacher).filter_by(active=True).order_by(Teacher.last_name).all())
 
 
@@ -442,7 +557,11 @@ def class_new():
                       school_year_id=int(request.form.get("year_id") or current_year(db).id))
     db.add(cls)
     db.flush()
-    if request.form.get("teacher_id"):
+    if request.form.get("schedule") == "ampm":
+        for sess, field in (("AM", "am_teacher_id"), ("PM", "pm_teacher_id")):
+            db.add(ClassPeriod(class_id=cls.id, period=sess, session=sess,
+                               teacher_id=int(request.form[field]) if request.form.get(field) else None))
+    elif request.form.get("teacher_id"):
         db.add(ClassPeriod(class_id=cls.id, teacher_id=int(request.form["teacher_id"]),
                            period=request.form.get("period") or "1"))
     db.commit()
@@ -453,6 +572,9 @@ def class_new():
 def class_view(cid):
     db = g.db
     cls = db.get(SchoolClass, cid) or abort(404)
+    require_class(db, cid)
+    if request.method == "POST" and is_teacher():
+        abort(403)
     if request.method == "POST":
         a = request.form["action"]
         if a == "info":
@@ -460,7 +582,8 @@ def class_view(cid):
             cls.grade = request.form.get("grade", "").strip()
             cls.room = request.form.get("room", "").strip()
         elif a == "add_period":
-            db.add(ClassPeriod(class_id=cid, period=request.form.get("period") or "1",
+            sess = request.form.get("session", "")
+            db.add(ClassPeriod(class_id=cid, period=request.form.get("period") or sess or "1", session=sess,
                                teacher_id=int(request.form["teacher_id"]) if request.form.get("teacher_id") else None,
                                subject=request.form.get("subject", "").strip(),
                                template_id=int(request.form["template_id"]) if request.form.get("template_id") else None))
@@ -468,6 +591,7 @@ def class_view(cid):
             cp = db.get(ClassPeriod, int(request.form["cp_id"]))
             cp.period = request.form.get("period") or cp.period
             cp.subject = request.form.get("subject", "").strip()
+            cp.session = request.form.get("session", "")
             cp.teacher_id = int(request.form["teacher_id"]) if request.form.get("teacher_id") else None
             cp.template_id = int(request.form["template_id"]) if request.form.get("template_id") else None
         elif a == "delete_period":
@@ -507,6 +631,7 @@ def class_view(cid):
     candidates = (db.query(Student).filter(Student.active.is_(True), ~Student.id.in_(enrolled_ids or [0]))
                   .order_by(Student.last_name, Student.first_name).all())
     return render_template("class_view.html", cls=cls, candidates=candidates, unassigned=yr_enrolled,
+                           mine=my_cp_ids(db),
                            teachers=db.query(Teacher).filter_by(active=True).order_by(Teacher.last_name).all(),
                            templates=db.query(Template).order_by(Template.name).all(),
                            other_classes=[c for c in year_classes(db, cls.school_year_id) if c.id != cid])
@@ -520,7 +645,7 @@ def _promote(db, cls: SchoolClass, year_id: int, name: str, grade: str, carry_st
     for cp in cls.periods:
         tid = teacher_map.get(cp.id, cp.teacher_id) if teacher_map is not None else cp.teacher_id
         db.add(ClassPeriod(class_id=new.id, period=cp.period, subject=cp.subject, teacher_id=tid,
-                           template_id=cp.template_id))
+                           session=cp.session, template_id=cp.template_id))
     if carry_students:
         for s in cls.students:
             db.add(Enrollment(student_id=s.id, class_id=new.id))
@@ -618,9 +743,33 @@ def teachers():
         t.phone = request.form.get("phone", "").strip()
         t.template_id = int(request.form["template_id"]) if request.form.get("template_id") else None
         t.active = form_bool("active") if tid else True
+        t.sms_opt_in = form_bool("sms_opt_in")
+        if t.sms_opt_in and not notify.normalize_phone(t.phone):
+            flash(f"{t.full_name}: enter a valid mobile number to receive texts.", "error")
+        db.flush()
+        if request.form.get("login_username"):
+            uname = request.form["login_username"].strip()
+            pw = request.form.get("login_password", "")
+            u = db.query(User).filter_by(teacher_id=t.id).first() or db.query(User).filter_by(username=uname).first()
+            if u and u.teacher_id != t.id:
+                flash(f"Username {uname} is already taken.", "error")
+            elif not u and len(pw) < 8:
+                flash("Login not created: password must be at least 8 characters.", "error")
+            else:
+                if not u:
+                    u = User(role="teacher", teacher_id=t.id, password_hash="")
+                    db.add(u)
+                u.username = uname
+                if pw:
+                    if len(pw) < 8:
+                        flash("Password not changed: must be at least 8 characters.", "error")
+                    else:
+                        u.password_hash = generate_password_hash(pw)
+                flash(f"Login saved for {t.full_name}: username {uname}.", "ok")
         db.commit()
         return redirect(url_for("teachers"))
-    return render_template("teachers.html", teachers=db.query(Teacher).order_by(Teacher.last_name).all(),
+    logins = {u.teacher_id: u for u in db.query(User).filter(User.teacher_id.isnot(None))}
+    return render_template("teachers.html", teachers=db.query(Teacher).order_by(Teacher.last_name).all(), logins=logins,
                            templates=db.query(Template).order_by(Template.name).all(),
                            edit=db.get(Teacher, int(request.args["edit"])) if request.args.get("edit") else None)
 
@@ -716,6 +865,7 @@ def sheet_spec(sheet: Sheet, cp: ClassPeriod, studs) -> dict:
             "students": [{"name": s.sheet_name, "code": s.code} for s in studs],
             "class_name": cp.school_class.name, "grade": cp.school_class.grade, "room": cp.school_class.room,
             "teacher": cp.teacher.full_name if cp.teacher else "", "period": cp.period, "subject": cp.subject,
+            "session": SESSION_NAMES.get(cp.session, ""),
             "year": cp.school_class.year.name}
 
 
@@ -724,7 +874,8 @@ def print_sheets():
     db = g.db
     periods = year_periods(db)
     if request.method == "POST":
-        ids = [int(x) for x in request.form.getlist("cp_ids")]
+        allowed = {cp.id for cp in periods}
+        ids = [int(x) for x in request.form.getlist("cp_ids") if int(x) in allowed]
         start = parse_date(request.form.get("start"))
         end = parse_date(request.form.get("end"), start)
         if not ids:
@@ -761,6 +912,7 @@ def print_sheets():
 def print_one(cp_id):
     db = g.db
     cp = db.get(ClassPeriod, cp_id) or abort(404)
+    require_cp(db, cp_id)
     spec = make_sheet(db, cp, parse_date(request.args.get("date")))
     db.commit()
     return send_file(io.BytesIO(sheets.render_sheets([spec])), mimetype="application/pdf",
@@ -770,7 +922,11 @@ def print_one(cp_id):
 @app.route("/sheets")
 def sheets_list():
     db = g.db
-    rows = db.query(Sheet).order_by(Sheet.created_at.desc()).limit(300).all()
+    q = db.query(Sheet)
+    cps = my_cp_ids(db)
+    if cps is not None:
+        q = q.filter(Sheet.class_period_id.in_(cps or [0]))
+    rows = q.order_by(Sheet.created_at.desc()).limit(300).all()
     scanned = {sid for (sid,) in db.query(Scan.sheet_id).filter(Scan.sheet_id.isnot(None)).distinct()}
     return render_template("sheets_list.html", sheets=rows, scanned=scanned)
 
@@ -780,6 +936,7 @@ def sheet_reprint(sheet_id):
     """Reprint an exact copy of a lost sheet (same QR code / roster)."""
     db = g.db
     sh = db.get(Sheet, sheet_id) or abort(404)
+    require_cp(db, sh.class_period_id)
     studs = [db.get(Student, i) for i in sh.student_ids]
     spec = sheet_spec(sh, sh.class_period, studs)
     return send_file(io.BytesIO(sheets.render_sheets([spec])), mimetype="application/pdf",
@@ -787,8 +944,8 @@ def sheet_reprint(sheet_id):
 
 
 # ---------------------------------------------------------------- scanning
-def process_image(db, img, batch, original_name, page_index) -> Scan:
-    scan = Scan(batch=batch, original_name=original_name, page_index=page_index)
+def process_image(db, img, batch, original_name, page_index, allowed_cps=None, user_id=None) -> Scan:
+    scan = Scan(batch=batch, original_name=original_name, page_index=page_index, user_id=user_id)
     db.add(scan)
     db.flush()
     try:
@@ -800,6 +957,8 @@ def process_image(db, img, batch, original_name, page_index) -> Scan:
         sheet = db.get(Sheet, sheet_id)
         if not sheet:
             raise omr.ScanError(f"Sheet {sheet_id} isn't in this system (printed from another database?).")
+        if allowed_cps is not None and sheet.class_period_id not in allowed_cps:
+            raise omr.ScanError("This sheet belongs to another teacher's class - give it to the office to scan.")
         scan.sheet_id, scan.page_no = sheet.id, page_no
         bdir = os.path.join(SCAN_DIR, batch)
         os.makedirs(bdir, exist_ok=True)
@@ -852,32 +1011,48 @@ def scan_upload():
             try:
                 pages = omr.load_pages(data, f.filename)
             except omr.ScanError as e:
-                db.add(Scan(batch=batch, original_name=f.filename, status="error", message=str(e)))
+                db.add(Scan(batch=batch, original_name=f.filename, status="error", message=str(e), user_id=g.user.id))
                 continue
             for i, img in enumerate(pages):
-                process_image(db, img, batch, f.filename, i)
+                process_image(db, img, batch, f.filename, i, my_cp_ids(db), g.user.id)
                 db.commit()
         db.commit()
         return redirect(url_for("scan_batch", batch=batch))
-    recent = (db.query(Scan.batch, func.count(), func.min(Scan.created_at)).group_by(Scan.batch)
+    rq = db.query(Scan.batch, func.count(), func.min(Scan.created_at))
+    if is_teacher():
+        rq = rq.filter(Scan.user_id == g.user.id)
+    recent = (rq.group_by(Scan.batch)
               .order_by(func.min(Scan.created_at).desc()).limit(15).all())
     return render_template("scan.html", recent=recent)
 
 
 @app.route("/scan/batch/<batch>")
 def scan_batch(batch):
-    scans = g.db.query(Scan).filter_by(batch=batch).order_by(Scan.id).all()
+    q = g.db.query(Scan).filter_by(batch=batch)
+    if is_teacher():
+        q = q.filter(Scan.user_id == g.user.id)
+    scans = q.order_by(Scan.id).all()
     return render_template("scan_batch.html", scans=scans, batch=batch)
 
 
 @app.route("/scan/<int:scan_id>")
 def scan_detail(scan_id):
     sc = g.db.get(Scan, scan_id) or abort(404)
+    if is_teacher() and not (sc.sheet and sc.sheet.class_period_id in my_cp_ids(g.db)):
+        abort(403)
     return render_template("scan_detail.html", sc=sc)
 
 
 @app.route("/scans/img/<path:p>")
 def scan_img(p):
+    if is_teacher():
+        try:
+            scan_id = int(os.path.basename(p).split(".")[0].split("_")[0])
+        except ValueError:
+            abort(404)
+        sc = g.db.get(Scan, scan_id)
+        if not sc or not sc.sheet or sc.sheet.class_period_id not in my_cp_ids(g.db):
+            abort(403)
     return send_from_directory(SCAN_DIR, p)
 
 
@@ -893,6 +1068,7 @@ def review():
             if not row or row.resolved:
                 continue
             sheet = row.scan.sheet
+            require_cp(db, sheet.class_period_id)
             if code != "skip":
                 save_attendance(db, row.student_id, sheet.class_period_id, row.day, code,
                                 sheet.template["statuses"], "scan", row.scan_id)
@@ -905,8 +1081,12 @@ def review():
         flash(f"Saved {n} reviewed marks.", "ok")
         return redirect(request.args.get("next") or url_for("review"))
     q = db.query(ScanRow).filter_by(flagged=True, resolved=False)
+    cps = my_cp_ids(db)
+    if cps is not None:
+        q = q.join(Scan, ScanRow.scan_id == Scan.id).join(Sheet).filter(Sheet.class_period_id.in_(cps or [0]))
     if request.args.get("batch"):
-        q = q.join(Scan).filter(Scan.batch == request.args["batch"])
+        q = (q.filter(Scan.batch == request.args["batch"]) if cps is not None else
+             q.join(Scan).filter(Scan.batch == request.args["batch"]))
     rows = q.order_by(ScanRow.scan_id, ScanRow.id).limit(200).all()
     return render_template("review.html", rows=rows)
 
@@ -916,6 +1096,7 @@ def review():
 def take_attendance(cp_id):
     db = g.db
     cp = db.get(ClassPeriod, cp_id) or abort(404)
+    require_cp(db, cp_id)
     day = parse_date(request.values.get("date"))
     tpl = cp.effective_template(db)
     studs = cp.school_class.students
@@ -933,6 +1114,9 @@ def take_attendance(cp_id):
 # ---------------------------------------------------------------- reports
 def class_report_data(db, cls, cp_id, start, end):
     cps = [db.get(ClassPeriod, cp_id)] if cp_id else cls.periods
+    allowed = my_cp_ids(db)
+    if allowed is not None:
+        cps = [c for c in cps if c and c.id in allowed]
     cp_ids = [c.id for c in cps]
     recs = (db.query(Attendance).filter(Attendance.class_period_id.in_(cp_ids or [0]),
                                         Attendance.day.between(start, end)).all())
@@ -968,6 +1152,7 @@ def reports():
     data, cls = None, None
     if cid:
         cls = db.get(SchoolClass, int(cid)) or abort(404)
+        require_class(db, cls.id)
         data = class_report_data(db, cls, cp_id, start, end)
         if request.args.get("format") == "csv":
             out = io.StringIO()
@@ -982,7 +1167,7 @@ def reports():
                            ["/".join(x.code for x in r["grid"].get(d, [])) for d in data["days"]])
             return Response(out.getvalue(), mimetype="text/csv",
                             headers={"Content-Disposition": f"attachment; filename=report_{cls.name}_{start}_{end}.csv"})
-    return render_template("reports.html", classes=year_classes(db), cls=cls, data=data, start=start, end=end,
+    return render_template("reports.html", classes=visible_classes(db), cls=cls, data=data, start=start, end=end,
                            cp_id=cp_id)
 
 
@@ -993,7 +1178,11 @@ def chronic():
     start = parse_date(request.args.get("start"), date.today() - timedelta(days=60))
     end = parse_date(request.args.get("end"), date.today())
     threshold = float(request.args.get("threshold") or 10)
-    recs = db.query(Attendance).filter(Attendance.day.between(start, end)).all()
+    rq = db.query(Attendance).filter(Attendance.day.between(start, end))
+    cps = my_cp_ids(db)
+    if cps is not None:
+        rq = rq.filter(Attendance.class_period_id.in_(cps or [0]))
+    recs = rq.all()
     by = defaultdict(list)
     for r in recs:
         by[r.student_id].append(r)
@@ -1046,8 +1235,8 @@ def import_sample(kind):
                     "Medical Conditions,Medications,Doctor,Doctor Phone\n"
                     "100234,Maya,Lopez,3,2017-04-12,12 Oak St,Springfield,IL,62701,3A,Ana Lopez,Mother,555-0101,"
                     "ana@example.com,Luis Lopez,555-0102,Peanuts,Asthma,Inhaler as needed,Dr. Kim,555-0199\n",
-        "classes": "Class,Grade,Room,Period,Subject,Teacher,Teacher Email\n"
-                   "3A,3,101,1,Homeroom,Jane Smith,jsmith@example.com\n3A,3,101,2,Math,Robert Chen,rchen@example.com\n",
+        "classes": "Class,Grade,Room,Session,Subject,Teacher,Teacher Email\n"
+                   "3A,3,101,Morning,,Jane Smith,jsmith@example.com\n3A,3,101,Afternoon,,Robert Chen,rchen@example.com\n",
         "enrollments": "Student ID,Class\n100234,3A\n",
     }
     if kind not in samples:
@@ -1076,6 +1265,50 @@ def export_students():
                                            s.doctor_phone, s.emergency_notes, "yes" if s.active else "no"])
     return Response(out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=students.csv"})
+
+
+# ---------------------------------------------------------------- daily texts
+TEXT_FIELDS = ["sms_morning_time", "sms_afternoon_time", "sms_name_format", "sms_office_numbers",
+               "sms_no_school_dates", "sms_app_url", "twilio_sid", "twilio_from"]
+
+
+@app.route("/texts", methods=["GET", "POST"])
+@admin_required
+def texts():
+    db = g.db
+    day = parse_date(request.values.get("date"))
+    if request.method == "POST":
+        a = request.form.get("action")
+        if a == "settings":
+            for k in TEXT_FIELDS:
+                set_setting(db, k, request.form.get(k, "").strip())
+            for k in ("sms_enabled", "sms_live", "sms_include_tardy"):
+                set_setting(db, k, "1" if form_bool(k) else "0")
+            if request.form.get("twilio_token"):  # blank = keep the saved token
+                set_setting(db, "twilio_token", request.form["twilio_token"].strip())
+            db.commit()
+            flash("Text settings saved.", "ok")
+        elif a == "test":
+            to = notify.normalize_phone(request.form.get("test_phone", ""))
+            try:
+                if not to:
+                    raise RuntimeError("Enter a valid mobile number.")
+                notify.twilio_send(db, to, "Test from the school attendance system. Daily texts are set up.")
+                flash(f"Test text sent to {to}.", "ok")
+            except Exception as e:  # noqa: BLE001
+                flash(f"Test text failed: {e}", "error")
+        elif a in ("send_morning", "send_afternoon"):
+            slot = a.split("_")[1]
+            st = notify.send_slot(db, slot, day, resend=form_bool("resend"))
+            flash(f"{slot.capitalize()} texts for {day}: " + ", ".join(f"{v} {k}" for k, v in st.items() if v), "ok")
+        return redirect(url_for("texts", date=day.isoformat()))
+    s = {k: notify.setting(db, k) for k in notify.DEFAULTS}
+    previews = {slot: notify.compose(db, slot, day) for slot in notify.SLOTS}
+    logs = db.query(TextLog).order_by(TextLog.created_at.desc()).limit(100).all()
+    teachers = db.query(Teacher).filter_by(active=True).order_by(Teacher.last_name).all()
+    return render_template("texts.html", s=s, day=day, previews=previews, logs=logs, teachers=teachers,
+                           no_school=notify.no_school(db, day), token_set=bool(s["twilio_token"]),
+                           token_from_env=bool(os.environ.get("TWILIO_TOKEN")))
 
 
 @app.route("/backup")

@@ -78,7 +78,8 @@ def draw_sheet(c: canvas.Canvas, spec: dict):
         cls = f"{spec['class_name']}" + (f"  ·  Grade {spec['grade']}" if spec.get("grade") else "")
         c.drawString(L.LEFT, _Y(84), cls[:70])
         c.setFont("Helvetica", 10)
-        line2 = f"Period {spec['period']}" + (f" · {spec['subject']}" if spec.get("subject") else "") + \
+        when = f"{spec['session']} session" if spec.get("session") else f"Period {spec['period']}"
+        line2 = when + (f" · {spec['subject']}" if spec.get("subject") else "") + \
                 f"  ·  Teacher: {spec['teacher']}" + (f"  ·  Room {spec['room']}" if spec.get("room") else "")
         c.drawString(L.LEFT, _Y(100), line2[:95])
         days = [g["day"] for g in lay["groups"]]

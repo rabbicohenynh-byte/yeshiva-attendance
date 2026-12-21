@@ -9,6 +9,7 @@ from datetime import date
 import cv2
 
 TMP = tempfile.mkdtemp()
+os.environ["ATTENDANCE_SCHEDULER"] = "0"
 os.environ["ATTENDANCE_DATA"] = TMP
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))

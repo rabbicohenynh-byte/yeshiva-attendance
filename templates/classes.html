@@ -1,13 +1,15 @@
 {% extends 'base.html' %}{% block content %}
-<div class="row" style="align-items:center"><div><h1>Classes</h1></div><form method="get" class="actions" style="justify-content:flex-end">
+<div class="row" style="align-items:center"><div><h1>{{ 'My classes' if is_teacher else 'Classes' }}</h1></div>{% if not is_teacher %}<form method="get" class="actions" style="justify-content:flex-end">
 <select name="year_id" onchange="this.form.submit()">{% for y in years %}<option value="{{ y.id }}" {{ 'selected' if y.id==year_id }}>{{ y.name }}{{ ' (current)' if y.is_current }}</option>{% endfor %}</select>
-<a class="btn secondary" href="{{ url_for('years') }}">School years &amp; rollover</a><a class="btn secondary" href="{{ url_for('import_data') }}">Import classes</a></form></div>
+<a class="btn secondary" href="{{ url_for('years') }}">School years &amp; rollover</a><a class="btn secondary" href="{{ url_for('import_data') }}">Import classes</a></form>{% endif %}</div>
 <div class="card table-wrap"><table><tr><th>Class</th><th>Grade</th><th>Room</th><th>Students</th><th>Periods &amp; teachers</th><th></th></tr>
 {% for c in classes %}<tr><td><a href="{{ url_for('class_view', cid=c.id) }}"><b>{{ c.name }}</b></a></td><td>{{ c.grade }}</td><td>{{ c.room }}</td><td>{{ c.students|length }}</td>
-<td class="small">{% for p in c.periods %}P{{ p.period }}{% if p.subject %} {{ p.subject }}{% endif %} – {{ p.teacher.full_name if p.teacher else '—' }}<br>{% else %}<span class="muted">No teacher assigned</span>{% endfor %}</td>
+<td class="small">{% for p in c.periods %}{{ p.when }}{% if p.subject %} {{ p.subject }}{% endif %} – {{ p.teacher.full_name if p.teacher else '—' }}<br>{% else %}<span class="muted">No teacher assigned</span>{% endfor %}</td>
 <td><a class="small" href="{{ url_for('reports', class_id=c.id) }}">Report</a></td></tr>
 {% else %}<tr><td colspan="6" class="muted">No classes in this year.</td></tr>{% endfor %}</table></div>
-<div class="card"><h2>Add class</h2><form method="post" action="{{ url_for('class_new') }}" class="row"><input type="hidden" name="year_id" value="{{ year_id }}">
+{% if not is_teacher %}<div class="card"><h2>Add class</h2><form method="post" action="{{ url_for('class_new') }}" class="row"><input type="hidden" name="year_id" value="{{ year_id }}">
 <div><label>Name</label><input name="name" required placeholder="e.g. 3A or Homeroom 12"></div><div><label>Grade</label><input name="grade"></div><div><label>Room</label><input name="room"></div>
-<div><label>Teacher (period 1)</label><select name="teacher_id"><option value="">—</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.full_name }}</option>{% endfor %}</select></div>
-<div style="flex:0"><button>Add</button></div></form></div>{% endblock %}
+<input type="hidden" name="schedule" value="ampm">
+<div><label>Morning teacher</label><select name="am_teacher_id"><option value="">—</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.full_name }}</option>{% endfor %}</select></div>
+<div><label>Afternoon teacher</label><select name="pm_teacher_id"><option value="">—</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.full_name }}</option>{% endfor %}</select></div>
+<div style="flex:0"><button>Add</button></div></form><p class="small muted">Need more periods than morning/afternoon? Add them on the class page.</p></div>{% endif %}{% endblock %}

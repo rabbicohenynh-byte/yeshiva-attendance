@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% block content %}
-<div class="row" style="align-items:center"><div><h1 style="margin-bottom:2px">{{ cp.school_class.name }} · Period {{ cp.period }} {{ cp.subject }}</h1>
+<div class="row" style="align-items:center"><div><h1 style="margin-bottom:2px">{{ cp.school_class.name }} · {{ cp.when }} {{ cp.subject }}</h1>
 <div class="muted">{{ cp.teacher.full_name if cp.teacher }} · {{ day.strftime('%A, %B %d, %Y') }}</div></div>
 <form class="actions" method="get" style="justify-content:flex-end"><input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()"></form></div>
 <form method="post" class="card" style="margin-top:12px"><input type="hidden" name="date" value="{{ day.isoformat() }}">

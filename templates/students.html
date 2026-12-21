@@ -1,8 +1,8 @@
 {% extends 'base.html' %}{% from '_macros.html' import photo %}{% block content %}
-<div class="row" style="align-items:center"><div><h1>Students</h1></div><div class="actions" style="justify-content:flex-end">
+<div class="row" style="align-items:center"><div><h1>Students</h1></div><div class="actions" style="justify-content:flex-end">{% if not is_teacher %}
 <a class="btn" href="{{ url_for('student_edit') }}">+ Add student</a><a class="btn secondary" href="{{ url_for('import_data') }}">Import</a>
 <a class="btn secondary" href="{{ url_for('photos_bulk') }}">Upload photos</a><a class="btn secondary" href="{{ url_for('export_students') }}">Export CSV</a>
-<a class="btn secondary" href="{{ url_for('badges', **request.args) }}">ID badges (PDF)</a></div></div>
+<a class="btn secondary" href="{{ url_for('badges', **request.args) }}">ID badges (PDF)</a>{% endif %}</div></div>
 <form class="card row" method="get"><div><label>Search</label><input name="q" value="{{ request.args.q or '' }}" placeholder="Name or ID" style="width:100%"></div>
 <div><label>Class</label><select name="class_id"><option value="">All</option>{% for c in classes %}<option value="{{ c.id }}" {{ 'selected' if request.args.class_id|string==c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>
 <div><label>Grade</label><select name="grade"><option value="">All</option>{% for gr in grades %}<option {{ 'selected' if request.args.grade==gr }}>{{ gr }}</option>{% endfor %}</select></div>
