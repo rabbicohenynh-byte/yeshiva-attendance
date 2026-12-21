@@ -1,0 +1,492 @@
+<title>Yeshiva attendance demo</title>
+<meta name="claude:search" content="Interactive mock-up of a school attendance system for a yeshiva. Switch between office and teacher views, mark Here, Absent or Late for Night Seder, Shachris, First Seder, Mincha and Second Seder, fill in a paper bubble sheet and scan it, review unclear marks, see rosters, student profiles, reports and the daily hand-off texts. Looks like a web app with a top bar, tabs, tables and a printable bubble sheet.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#221f1c);--ink:light-dark(#141210,#ece8e2);--muted:light-dark(#6b655d,#a39b90);
+--line:light-dark(#d6d1c9,#38332e);--accent:#c8371e;--accent-ink:#fff;--soft:light-dark(#f4f1ec,#2a2622);
+--here:light-dark(#1f7a3a,#5ccf7d);--here-bg:light-dark(#e3f2e6,#1d3324);--abs:light-dark(#b3261e,#ff8a80);--abs-bg:light-dark(#fbe4e1,#3d1f1c);
+--late:light-dark(#9a5b00,#f3b562);--late-bg:light-dark(#fbefd9,#3a2c16);--paper:#fffdf8;--paper-ink:#1b1b1b;--pencil:#3b3b44}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:#141210;color:#f3efe9;position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-inset-top,0px);background:#141210;z-index:6}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-block:10px}
+.brand{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
+.brand i{display:inline-block;width:14px;height:14px;background:var(--accent);border-radius:3px}
+.who{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px}
+.who select{background:#2a2622;border:1px solid #4a433c;color:#f3efe9;border-radius:8px;padding:8px 10px;min-height:44px;font-size:16px;max-width:300px}
+nav{display:flex;gap:2px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+nav button{background:none;border:0;color:#cfc7bc;padding:10px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;min-height:44px;font-size:15px}
+nav button[aria-current=page]{background:#2e2924;color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
+nav .count{background:var(--accent);color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:4px}
+main{padding-block:22px 60px}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:19px;margin:0 0 12px}
+h3{font-size:16px;margin:16px 0 8px}
+.sub{color:var(--muted);margin:0 0 18px}
+.note{font-size:13px;color:var(--muted)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.tile .n{font-size:34px;font-weight:700;line-height:1.1}.tile .l{font-size:13px;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);border-radius:8px;padding:9px 14px;min-height:44px;font-weight:600;cursor:pointer;font-size:15px}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.sm{min-height:36px;padding:5px 10px;font-size:14px}
+.btn:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row.end{justify-content:flex-end}
+.spacer{flex:1}
+select.f,input.f{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px;font-size:16px}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+.p-H{background:var(--here-bg);color:var(--here)}.p-A{background:var(--abs-bg);color:var(--abs)}.p-L{background:var(--late-bg);color:var(--late)}.p-none{background:var(--soft);color:var(--muted)}
+.hl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:baseline}
+.handoff td:first-child{white-space:nowrap;font-weight:600}
+.seg{display:inline-flex;gap:4px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid var(--line);border-radius:8px;font-weight:700;cursor:pointer;background:var(--panel)}
+.seg input:checked+span.s-H{background:var(--here);border-color:var(--here);color:#fff}
+.seg input:checked+span.s-A{background:var(--abs);border-color:var(--abs);color:#fff}
+.seg input:checked+span.s-L{background:var(--late);border-color:var(--late);color:#fff}
+.seg input:focus-visible+span{outline:3px solid var(--accent);outline-offset:1px}
+.segh{text-align:center;border-left:1px solid var(--line)}
+td.segc{border-left:1px solid var(--line);text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#141210;color:#fff;padding:12px 18px;border-radius:10px;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
+/* paper sheet */
+.paperwrap{overflow-x:auto;padding:6px 2px 14px}
+.paper{background:var(--paper);color:var(--paper-ink);width:820px;margin:0 auto;padding:34px 40px 46px;border-radius:4px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 18px 40px -14px rgba(0,0,0,.45);position:relative;font-family:Helvetica,Arial,sans-serif}
+.paper .mk{position:absolute;width:34px;height:34px;background:#111}
+.paper .mk::after{content:"";position:absolute;inset:8px;background:var(--paper);clip-path:polygon(0 0,60% 0,60% 40%,100% 40%,100% 100%,30% 100%,30% 60%,0 60%)}
+.paper .qr{position:absolute;top:26px;right:84px;width:64px;height:64px}
+.paper h4{margin:4px 0 2px 48px;font-size:22px}
+.paper .meta{font-size:13px;margin:16px 0 2px}
+.paper .ins{font-size:11px;color:#777;font-style:italic;margin-bottom:10px}
+.paper table{font-size:13px}
+.paper th,.paper td{border-bottom:1px solid #ddd;padding:5px 4px;color:#1b1b1b}
+.paper th{color:#1b1b1b;text-align:center}
+.paper td.nm{white-space:nowrap}
+.paper td.gs{border-left:1px solid #ddd;text-align:center;white-space:nowrap}
+.bub{width:30px;height:30px;border-radius:50%;border:1.4px solid #222;background:#fff;color:#bbb;font:600 11px Helvetica,Arial,sans-serif;margin:0 2px;cursor:pointer;padding:0;vertical-align:middle}
+.bub.on{background:radial-gradient(circle at 40% 38%,#55555f,var(--pencil) 70%);color:transparent;border-color:#222}
+.paper .foot{display:flex;justify-content:space-between;font-size:12px;margin-top:16px;padding:0 44px}
+.scanline{position:absolute;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);top:0;animation:scan 1.1s linear;pointer-events:none}
+@keyframes scan{from{top:0}to{top:100%}}
+@media (prefers-reduced-motion:reduce){.scanline{animation:none;display:none}}
+.list button.item{display:flex;width:100%;text-align:left;gap:10px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer;min-height:44px}
+.list button.item:hover{background:var(--soft)}
+.list button.item[aria-current=true]{background:var(--soft);box-shadow:inset 3px 0 0 var(--accent)}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--soft);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted);flex:none}
+.alert{background:var(--abs-bg);color:var(--abs);border-radius:8px;padding:10px 12px;font-weight:600;margin:10px 0}
+.bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.sms{background:var(--soft);border-radius:14px 14px 14px 4px;padding:10px 12px;max-width:560px}
+.empty{color:var(--muted);padding:12px 0}
+.lock{color:var(--muted);font-size:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-size:13px}.stack td:empty{display:none}.who{margin-left:0;width:100%}.who select{flex:1;max-width:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div class="brand"><i></i>Attendance</div>
+    <div class="who"><label for="role">Viewing as</label><select id="role"></select></div>
+  </div>
+  <nav id="nav" aria-label="Sections"></nav>
+</div></header>
+<main class="band"><div class="wrap" id="app"><h1>Loading demo…</h1></div></main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+// ---------------------------------------------------------------- sample data (all names and numbers are made up)
+const SEGS = {AM: ['Night Seder', 'Shachris', 'First Seder'], PM: ['Mincha', 'Second Seder']};
+const ST = [{c: 'H', l: 'Here'}, {c: 'A', l: 'Absent'}, {c: 'L', l: 'Late'}];
+const SESS = {AM: 'Morning', PM: 'Afternoon'};
+const teachers = [
+  {id: 1, name: 'Rabbi Avi Gold', phone: '(555) 201-0001'},
+  {id: 2, name: 'Rabbi Moshe Stern', phone: '(555) 201-0002'},
+  {id: 3, name: 'Rabbi Yosef Adler', phone: '(555) 201-0003'},
+  {id: 4, name: 'Rabbi Dov Klein', phone: '(555) 201-0004'},
+  {id: 5, name: 'Rabbi Eli Weiss', phone: '(555) 201-0005'},
+];
+const classes = [
+  {id: 1, name: 'Shiur Aleph', grade: '9', room: '101'},
+  {id: 2, name: 'Shiur Bet', grade: '10', room: '102'},
+  {id: 3, name: 'Shiur Gimmel', grade: '11', room: '201'},
+];
+let cps = [
+  {id: 1, classId: 1, s: 'AM', t: 1}, {id: 2, classId: 1, s: 'PM', t: 4},
+  {id: 3, classId: 2, s: 'AM', t: 2}, {id: 4, classId: 2, s: 'PM', t: 4},
+  {id: 5, classId: 3, s: 'AM', t: 3}, {id: 6, classId: 3, s: 'PM', t: 5},
+];
+const FIRST = ['Yaakov','Moshe','Shmuel','Dovid','Eliezer','Chaim','Yehuda','Aryeh','Binyamin','Menachem','Nosson','Tzvi','Ari','Yitzchak','Avraham','Mordechai','Shlomo','Yisroel','Pinchas','Daniel','Akiva','Ephraim','Gavriel','Meir','Reuven','Simcha','Uri','Zev','Baruch','Elchanan','Hillel','Naftali','Shimon','Yonah','Asher','Levi'];
+const LAST = ['Cohen','Levy','Friedman','Katz','Schwartz','Rosen','Weiss','Gross','Berger','Stein','Kaplan','Feldman','Hirsch','Green','Mandel','Baum','Fischer','Gordon','Lerner','Roth'];
+let seed = 7;
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const students = [];
+let n = 0;
+for (const c of classes) for (let i = 0; i < 12; i++) {
+  const first = FIRST[n % FIRST.length], last = LAST[(n * 7 + 3) % LAST.length];
+  students.push({id: ++n, code: String(1000 + n), first, last, classId: c.id,
+    address: `${100 + n * 7} Maple Ave, Springfield`,
+    contacts: [{name: `${['Rivka','Sarah','Leah','Chana','Miriam'][n % 5]} ${last}`, rel: 'Mother', phone: `(555) 01${String(n).padStart(2, '0')}`},
+               {name: `${['Yosef','Avraham','Shimon','Moshe','Dovid'][n % 5]} ${last}`, rel: 'Father', phone: `(555) 02${String(n).padStart(2, '0')}`}],
+    allergies: n % 9 === 2 ? 'Peanuts, tree nuts' : '', medical: n % 11 === 4 ? 'Asthma, inhaler in office' : ''});
+}
+
+// School days: the 10 weekdays before the demo day, plus the demo day (today, or the last weekday)
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const weekday = d => d.getDay() >= 1 && d.getDay() <= 5;
+let d0 = new Date(); d0.setHours(12, 0, 0, 0);
+while (!weekday(d0)) d0.setDate(d0.getDate() - 1);
+const DAYS = [iso(d0)];
+for (let d = new Date(d0); DAYS.length < 11;) { d.setDate(d.getDate() - 1); if (weekday(d)) DAYS.unshift(iso(d)); }
+const TODAY = DAYS[DAYS.length - 1];
+const fmtDay = (s, long) => parse(s).toLocaleDateString('en-US', long ? {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'} : {weekday: 'short', month: 'numeric', day: 'numeric'});
+
+// ---------------------------------------------------------------- state
+const K = (day, sid, cp, seg) => `${day}|${sid}|${cp}|${seg}`;
+function seedMarks() {
+  seed = 11;
+  const m = {};
+  const chronic = new Set([5, 17, 29]);
+  for (const day of DAYS) for (const cp of cps) {
+    if (day === TODAY && (cp.s === 'PM' || cp.classId === 2)) continue; // today: afternoon not yet, Shiur Bet morning not turned in
+    for (const st of students.filter(s => s.classId === cp.classId)) for (const seg of SEGS[cp.s]) {
+      const r = rnd(), ch = chronic.has(st.id);
+      m[K(day, st.id, cp.id, seg)] = r < (ch ? .18 : .035) ? 'A' : r < (ch ? .26 : .085) ? 'L' : 'H';
+    }
+  }
+  return m;
+}
+let S = {role: 'admin', view: 'today', day: TODAY, marks: seedMarks(), reviews: [], enterCp: null, scanCp: null, fill: {}, student: null, reportClass: 1, cps: null};
+try {
+  const saved = JSON.parse(localStorage.getItem('yeshiva-demo') || 'null');
+  if (saved && saved.today === TODAY) { Object.assign(S, saved.s); if (saved.s.cps) cps = saved.s.cps; }
+} catch (e) {}
+const save = () => { try { localStorage.setItem('yeshiva-demo', JSON.stringify({today: TODAY, s: {...S, cps}})); } catch (e) {} };
+
+// ---------------------------------------------------------------- helpers
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const $ = s => document.querySelector(s);
+const T = id => teachers.find(t => t.id === id);
+const C = id => classes.find(c => c.id === id);
+const P = id => cps.find(c => c.id === id);
+const nm = s => `${s.first} ${s.last}`;
+const short = s => `${s.first} ${s.last[0]}.`;
+const roster = cid => students.filter(s => s.classId === cid).sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
+const isTeacher = () => S.role !== 'admin';
+const me = () => isTeacher() ? Number(S.role.slice(2)) : null;
+const myCps = () => isTeacher() ? cps.filter(c => c.t === me()) : cps;
+const myClassIds = () => [...new Set(myCps().map(c => c.classId))];
+const cpOf = (cid, s) => cps.find(c => c.classId === cid && c.s === s);
+const pill = (code, txt) => `<span class="pill p-${code || 'none'}">${esc(txt ?? code ?? '—')}</span>`;
+const prevDay = day => { const i = DAYS.indexOf(day); return i > 0 ? DAYS[i - 1] : null; };
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 2600); }
+
+function status(cp, day) { // per section counts, null if not turned in
+  const out = {}; let any = false;
+  for (const seg of SEGS[cp.s]) {
+    const c = {H: 0, A: 0, L: 0};
+    for (const st of roster(cp.classId)) { const v = S.marks[K(day, st.id, cp.id, seg)]; if (v) { c[v]++; any = true; } }
+    out[seg] = c;
+  }
+  return any ? out : null;
+}
+function classLine(cid, sess, day, full) { // same wording as the real app's texts
+  const cls = C(cid), cp = cpOf(cid, sess);
+  if (!day) return `${cls.name}: no earlier school day in this demo.`;
+  if (!status(cp, day)) return `${cls.name}: ${sess === 'AM' ? 'morning' : 'afternoon'} attendance not turned in yet.`;
+  const chunks = [];
+  for (const seg of SEGS[sess]) {
+    const a = [], l = [];
+    for (const st of roster(cid)) { const v = S.marks[K(day, st.id, cp.id, seg)]; if (v === 'A') a.push(full ? nm(st) : short(st)); if (v === 'L') l.push(full ? nm(st) : short(st)); }
+    const parts = [];
+    if (a.length) parts.push(`Absent (${a.length}): ${a.join(', ')}`);
+    if (l.length) parts.push(`Late (${l.length}): ${l.join(', ')}`);
+    if (parts.length) chunks.push(`${seg} - ${parts.join('; ')}`);
+  }
+  return `${cls.name}: ${chunks.length ? chunks.join(' / ') : `everyone here (${roster(cid).length})`}`;
+}
+function handoffRows(day) {
+  const rows = [];
+  for (const cp of myCps()) {
+    if (cp.s === 'PM') rows.push({cp, when: 'This morning', line: classLine(cp.classId, 'AM', day, true)});
+    else { const p = prevDay(day); rows.push({cp, when: p ? `${fmtDay(p)} afternoon` : 'Previous afternoon', line: classLine(cp.classId, 'PM', p, true)}); }
+  }
+  return rows;
+}
+
+// ---------------------------------------------------------------- views
+const VIEWS = [
+  ['today', 'Today'], ['enter', 'Take attendance'], ['scan', 'Scan a sheet'], ['review', 'Review'],
+  ['classes', 'Classes'], ['students', 'Students'], ['reports', 'Reports'], ['texts', 'Daily texts', true],
+];
+function renderNav() {
+  const pending = S.reviews.filter(r => myCps().some(c => c.id === r.cp)).length;
+  $('#nav').innerHTML = VIEWS.filter(v => !(v[2] && isTeacher())).map(([id, label]) =>
+    `<button data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}>${isTeacher() && id === 'classes' ? 'My classes' : label}${id === 'review' && pending ? `<span class="count">${pending}</span>` : ''}</button>`).join('');
+}
+function renderRole() {
+  const opts = [['admin', 'Office (admin) — sees everything']].concat(teachers.map(t => {
+    const mine = cps.filter(c => c.t === t.id).map(c => `${C(c.classId).name} ${SESS[c.s].toLowerCase()}`).join(', ');
+    return [`t:${t.id}`, `${t.name} — ${mine || 'no classes'}`];
+  }));
+  $('#role').innerHTML = opts.map(([v, l]) => `<option value="${v}" ${S.role === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+}
+function dayPicker(id) {
+  return `<select class="f" id="${id}" aria-label="Day">${DAYS.slice().reverse().map(d => `<option value="${d}" ${d === S.day ? 'selected' : ''}>${d === TODAY ? 'Today · ' : ''}${esc(fmtDay(d, true))}</option>`).join('')}</select>`;
+}
+function cpPicker(id, val) {
+  return `<select class="f" id="${id}" aria-label="Class session">${myCps().map(c => `<option value="${c.id}" ${c.id === val ? 'selected' : ''}>${esc(C(c.classId).name)} · ${SESS[c.s]} · ${esc(T(c.t)?.name || '—')}</option>`).join('')}</select>`;
+}
+
+function viewToday() {
+  const list = myCps();
+  const st = list.map(cp => ({cp, s: status(cp, S.day)}));
+  const absent = [];
+  for (const cp of list) for (const s of roster(cp.classId)) {
+    const segs = SEGS[cp.s].filter(seg => S.marks[K(S.day, s.id, cp.id, seg)] === 'A');
+    if (segs.length) absent.push({s, cp, segs});
+  }
+  const kids = new Set(list.flatMap(cp => roster(cp.classId).map(s => s.id))).size;
+  const pending = S.reviews.filter(r => list.some(c => c.id === r.cp)).length;
+  const ho = handoffRows(S.day);
+  return `
+  <div class="row"><div><h1>${S.day === TODAY ? 'Today' : esc(fmtDay(S.day))}</h1><p class="sub">${esc(fmtDay(S.day, true))}${isTeacher() ? ' · ' + esc(T(me()).name) : ''}</p></div><div class="spacer"></div>${dayPicker('dayTop')}</div>
+  <div class="grid tiles">
+    <div class="panel tile"><div class="n">${kids}</div><div class="l">${isTeacher() ? 'My students' : 'Students'}</div></div>
+    <div class="panel tile"><div class="n">${st.filter(x => x.s).length} / ${st.length}</div><div class="l">Sessions turned in</div></div>
+    <div class="panel tile"><div class="n" style="color:var(--abs)">${absent.length}</div><div class="l">Absent from a section</div></div>
+    <div class="panel tile"><div class="n">${pending}</div><div class="l">Marks to review</div></div>
+  </div>
+  ${ho.length ? `<div class="panel" style="margin-bottom:14px"><h2>Before your session, from the previous teacher</h2><div class="scroll"><table class="handoff stack"><thead><tr><th>Class</th><th>From</th><th>What they marked</th></tr></thead><tbody>
+    ${ho.map(r => `<tr><td>${esc(C(r.cp.classId).name)} <span class="note">${SESS[r.cp.s]}</span></td><td class="note">${esc(r.when)}</td><td>${esc(r.line.split(': ').slice(1).join(': '))}</td></tr>`).join('')}
+  </tbody></table></div></div>` : ''}
+  <div class="grid g2">
+    <div class="panel"><h2>${isTeacher() ? 'My sessions' : 'All sessions'}</h2><div class="scroll"><table class="stack"><thead><tr><th>Class</th><th>Session</th><th>Teacher</th><th>Status</th><th></th></tr></thead><tbody>
+      ${st.map(({cp, s}) => `<tr><td><b>${esc(C(cp.classId).name)}</b></td><td>${SESS[cp.s]}</td><td>${esc(T(cp.t)?.name || '—')}</td>
+      <td>${s ? SEGS[cp.s].map(seg => `<div class="note">${esc(seg)}: ${s[seg].A ? pill('A', s[seg].A + ' absent') : ''} ${s[seg].L ? pill('L', s[seg].L + ' late') : ''} ${!s[seg].A && !s[seg].L ? pill('H', 'all here') : ''}</div>`).join('') : pill(null, 'Not turned in')}</td>
+      <td><div class="row"><button class="btn sm ghost" data-go="enter" data-cp="${cp.id}">Enter</button><button class="btn sm ghost" data-go="scan" data-cp="${cp.id}">Scan</button></div></td></tr>`).join('')}
+    </tbody></table></div></div>
+    <div class="panel"><h2>Absent</h2>${absent.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Student</th><th>Missed</th><th>Parent</th></tr></thead><tbody>
+      ${absent.map(a => `<tr><td><button class="btn sm ghost" data-student="${a.s.id}">${esc(nm(a.s))}</button> <span class="note">${esc(C(a.s.classId).name)}</span></td><td>${a.segs.map(x => pill('A', x)).join(' ')}</td><td class="note">${esc(a.s.contacts[0].name)} · ${esc(a.s.contacts[0].phone)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="empty">Nobody marked absent.</p>'}</div>
+  </div>`;
+}
+
+function viewEnter() {
+  const list = myCps();
+  if (!list.length) return '<h1>Take attendance</h1><p class="empty">No classes assigned.</p>';
+  if (!list.some(c => c.id === S.enterCp)) S.enterCp = list[0].id;
+  const cp = P(S.enterCp), segs = SEGS[cp.s];
+  return `<div class="row"><div><h1>Take attendance</h1><p class="sub">${esc(C(cp.classId).name)} · ${SESS[cp.s]} · ${esc(T(cp.t)?.name)}. H = Here, A = Absent, L = Late.</p></div></div>
+  <div class="row" style="margin-bottom:12px">${cpPicker('enterCp', cp.id)}${dayPicker('dayEnter')}<div class="spacer"></div><button class="btn ghost" id="allHere">Mark everyone Here</button></div>
+  <form class="panel" id="enterForm"><div class="scroll"><table><thead><tr><th>#</th><th>Student</th>${segs.map(s => `<th class="segh">${esc(s)}</th>`).join('')}</tr></thead><tbody>
+  ${roster(cp.classId).map((st, i) => `<tr><td class="note">${i + 1}</td><td style="white-space:nowrap">${esc(st.last)}, ${esc(st.first)}${st.allergies || st.medical ? ' <span title="Medical alert" class="pill p-A">medical</span>' : ''}</td>
+    ${segs.map((seg, j) => `<td class="segc"><div class="seg" role="radiogroup" aria-label="${esc(seg)} for ${esc(nm(st))}">${ST.map(o => `<label><input type="radio" name="m_${st.id}_${j}" value="${o.c}" ${S.marks[K(S.day, st.id, cp.id, seg)] === o.c ? 'checked' : ''}><span class="s-${o.c}" title="${o.l}">${o.c}</span></label>`).join('')}</div></td>`).join('')}</tr>`).join('')}
+  </tbody></table></div><div class="row end" style="margin-top:12px"><button class="btn" type="submit">Save attendance</button></div></form>`;
+}
+
+function viewScan() {
+  const list = myCps();
+  if (!list.length) return '<h1>Scan a sheet</h1><p class="empty">No classes assigned.</p>';
+  if (!list.some(c => c.id === S.scanCp)) S.scanCp = list[0].id;
+  const cp = P(S.scanCp), segs = SEGS[cp.s], cls = C(cp.classId);
+  const f = S.fill;
+  return `<div class="row"><div><h1>Scan a sheet</h1><p class="sub">In the real app the teacher fills in the printed sheet and the office scans it, or takes a photo with a phone. Here, tap the bubbles to fill them in like a pencil, then press Scan.</p></div></div>
+  <div class="row" style="margin-bottom:12px">${cpPicker('scanCp', cp.id)}${dayPicker('dayScan')}<div class="spacer"></div><button class="btn ghost" id="fillRandom">Fill like a teacher would</button><button class="btn ghost" id="clearFill">Clear</button><button class="btn" id="doScan">Scan sheet</button></div>
+  <div class="paperwrap"><div class="paper" id="paper">
+    <span class="mk" style="top:22px;left:22px"></span><span class="mk" style="top:22px;right:22px"></span><span class="mk" style="bottom:22px;left:22px"></span><span class="mk" style="bottom:22px;right:22px"></span>
+    <svg class="qr" viewBox="0 0 21 21" aria-label="Sheet code">${qr()}</svg>
+    <h4>Attendance</h4>
+    <div class="meta"><b>${esc(cls.name)} · Grade ${esc(cls.grade)}</b> &nbsp; ${SESS[cp.s]} session · Teacher: ${esc(T(cp.t)?.name)} · Room ${esc(cls.room)}<br><b>${esc(fmtDay(S.day, true))}</b></div>
+    <div class="ins">For each section fill H (here), A (absent) or L (late). Blank = Here.</div>
+    <table><thead><tr><th style="text-align:left">#</th><th style="text-align:left">Student</th><th style="text-align:left">ID</th>${segs.map(s => `<th class="gs">${esc(s)}</th>`).join('')}</tr></thead><tbody>
+    ${roster(cp.classId).map((st, i) => `<tr><td>${i + 1}</td><td class="nm">${esc(st.last)}, ${esc(st.first)}</td><td style="font-family:monospace;font-size:11px">${esc(st.code)}</td>
+      ${segs.map((seg, j) => `<td class="gs">${ST.map(o => { const k = `${st.id}|${j}|${o.c}`; return `<button type="button" class="bub ${f[k] ? 'on' : ''}" data-b="${k}" aria-pressed="${f[k] ? 'true' : 'false'}" aria-label="${esc(seg)} ${o.l} for ${esc(nm(st))}">${o.c}</button>`; }).join('')}</td>`).join('')}</tr>`).join('')}
+    </tbody></table>
+    <div class="foot"><span>Teacher signature: ______________________</span><span>Substitute? __________</span></div>
+  </div></div>
+  <p class="note">A row with two bubbles filled in the same section goes to Review instead of guessing.</p>`;
+}
+function qr() { // decorative code pattern
+  let s = 0, out = '';
+  const fixed = (x, y) => (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+    let on;
+    if (fixed(x, y)) { const lx = x > 13 ? x - 14 : x, ly = y > 13 ? y - 14 : y; on = lx === 0 || lx === 6 || ly === 0 || ly === 6 || (lx > 1 && lx < 5 && ly > 1 && ly < 5); }
+    else { s = (s * 1103515245 + 12345 + x * 31 + y * 17) & 0x7fffffff; on = (s >> 8) & 1; }
+    if (on) out += `<rect x="${x}" y="${y}" width="1" height="1" fill="#111"/>`;
+  }
+  return out;
+}
+
+function viewReview() {
+  const items = S.reviews.filter(r => myCps().some(c => c.id === r.cp));
+  return `<h1>Review</h1><p class="sub">Rows where the scanner found two bubbles filled in one section. Pick the right one.</p>
+  ${items.length ? `<form class="panel" id="reviewForm"><div class="scroll"><table class="stack"><thead><tr><th>Student</th><th>Class · section</th><th>Day</th><th>Correct mark</th></tr></thead><tbody>
+  ${items.map((r, i) => { const st = students.find(s => s.id === r.sid); return `<tr><td>${esc(nm(st))}</td><td>${esc(C(P(r.cp).classId).name)} · <b>${esc(r.seg)}</b><div class="note">Filled: ${r.filled.join(' + ')}</div></td><td>${esc(fmtDay(r.day))}</td>
+    <td><div class="seg">${ST.map(o => `<label><input type="radio" name="r_${i}" value="${o.c}"><span class="s-${o.c}" title="${o.l}">${o.c}</span></label>`).join('')}</div></td></tr>`; }).join('')}
+  </tbody></table></div><div class="row end" style="margin-top:12px"><button class="btn" type="submit">Save reviewed marks</button></div></form>` : '<div class="panel empty">Nothing to review. Fill two bubbles in one section on the Scan page to see how this works.</div>'}`;
+}
+
+function viewClasses() {
+  const ids = myClassIds();
+  return `<h1>${isTeacher() ? 'My classes' : 'Classes'}</h1><p class="sub">${isTeacher() ? 'Rosters are changed by the office.' : 'Each class has a morning and an afternoon teacher. Change a teacher or move a student and it takes effect right away.'}</p>
+  <div class="grid g2">${classes.filter(c => ids.includes(c.id)).map(c => `<div class="panel"><h2>${esc(c.name)} <span class="note">Grade ${esc(c.grade)} · Room ${esc(c.room)} · ${roster(c.id).length} students</span></h2>
+    <div class="hl">${['AM', 'PM'].map(s => { const cp = cpOf(c.id, s); return `<span class="note">${SESS[s]}<br>${SEGS[s].join(', ')}</span>${isTeacher() ? `<b>${esc(T(cp.t)?.name)}</b>` :
+      `<select class="f" data-teacher="${cp.id}" aria-label="${SESS[s]} teacher for ${esc(c.name)}">${teachers.map(t => `<option value="${t.id}" ${t.id === cp.t ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`}`; }).join('')}</div>
+    <h3>Roster</h3><div class="scroll"><table><tbody>${roster(c.id).map(st => `<tr><td><button class="btn sm ghost" data-student="${st.id}">${esc(st.last)}, ${esc(st.first)}</button></td><td class="note">${esc(st.code)}</td>
+      <td>${isTeacher() ? '' : `<select class="f" data-move="${st.id}" aria-label="Move ${esc(nm(st))}"><option value="">Move to…</option>${classes.filter(o => o.id !== c.id).map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div>
+  </div>`).join('')}</div>`;
+}
+
+function stuSummary(st) {
+  const out = {};
+  for (const sess of ['AM', 'PM']) { const cp = cpOf(st.classId, sess); for (const seg of SEGS[sess]) { const c = {H: 0, A: 0, L: 0}; for (const d of DAYS) { const v = S.marks[K(d, st.id, cp.id, seg)]; if (v) c[v]++; } out[seg] = c; } }
+  return out;
+}
+function viewStudents() {
+  const ids = myClassIds();
+  const list = students.filter(s => ids.includes(s.classId)).sort((a, b) => a.last.localeCompare(b.last));
+  if (!list.some(s => s.id === S.student)) S.student = list[0]?.id;
+  const st = students.find(s => s.id === S.student);
+  const sm = st ? stuSummary(st) : {};
+  const tot = Object.values(sm).reduce((a, c) => ({H: a.H + c.H, A: a.A + c.A, L: a.L + c.L}), {H: 0, A: 0, L: 0});
+  const all = tot.H + tot.A + tot.L;
+  return `<h1>Students</h1><p class="sub">${list.length} students${isTeacher() ? ' in your classes' : ''}. Select one to see contacts, medical alerts and attendance.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))">
+    <div class="panel list" style="max-height:640px;overflow:auto"><input class="f" id="q" placeholder="Search name or ID" style="width:100%;margin-bottom:8px" value="${esc(S.q || '')}">
+      ${list.filter(s => !S.q || (nm(s) + s.code).toLowerCase().includes(S.q.toLowerCase())).map(s => `<button class="item" data-student="${s.id}" ${s.id === S.student ? 'aria-current="true"' : ''}><span class="avatar">${esc(s.first[0] + s.last[0])}</span><span>${esc(s.last)}, ${esc(s.first)}<br><span class="note">${esc(C(s.classId).name)} · ${esc(s.code)}</span></span></button>`).join('')}</div>
+    ${st ? `<div class="panel" style="grid-column:span 2"><div class="row"><span class="avatar" style="width:56px;height:56px;font-size:20px">${esc(st.first[0] + st.last[0])}</span><div><h2 style="margin:0">${esc(nm(st))}</h2><div class="note">ID ${esc(st.code)} · ${esc(C(st.classId).name)} · Grade ${esc(C(st.classId).grade)}</div></div></div>
+      ${st.allergies || st.medical ? `<div class="alert">Medical: ${esc([st.allergies && 'Allergies: ' + st.allergies, st.medical].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="grid g2" style="margin-top:12px"><div><h3>Contacts</h3>${st.contacts.map(c => `<div><b>${esc(c.name)}</b> <span class="note">${esc(c.rel)}</span><br>${esc(c.phone)}</div>`).join('<div style="height:8px"></div>')}<p class="note">${esc(st.address)}</p></div>
+      <div><h3>Last ${DAYS.length} school days</h3><div class="n" style="font-size:30px;font-weight:700">${all ? Math.round((tot.H + tot.L) / all * 100) : 0}%</div><div class="note">attended (Here or Late)</div>
+        <div class="bar" style="margin-top:8px" aria-hidden="true"><i style="width:${all ? tot.H / all * 100 : 0}%;background:var(--here)"></i><i style="width:${all ? tot.L / all * 100 : 0}%;background:var(--late)"></i><i style="width:${all ? tot.A / all * 100 : 0}%;background:var(--abs)"></i></div></div></div>
+      <h3>By section</h3><div class="scroll"><table class="stack"><thead><tr><th>Section</th><th>Here</th><th>Late</th><th>Absent</th></tr></thead><tbody>${Object.entries(sm).map(([seg, c]) => `<tr><td>${esc(seg)}</td><td>${c.H}</td><td>${c.L ? pill('L', c.L) : 0}</td><td>${c.A ? pill('A', c.A) : 0}</td></tr>`).join('')}</tbody></table></div>
+      <h3>Recent days</h3><div class="scroll"><table><tbody>${DAYS.slice().reverse().slice(0, 6).map(d => `<tr><td class="note" style="white-space:nowrap">${esc(fmtDay(d))}</td><td>${['AM', 'PM'].flatMap(sess => SEGS[sess].map(seg => { const v = S.marks[K(d, st.id, cpOf(st.classId, sess).id, seg)]; return `<span class="note">${esc(seg)}</span> ${pill(v, v || '—')}`; })).join(' &nbsp; ')}</td></tr>`).join('')}</tbody></table></div>
+    </div>` : ''}
+  </div>`;
+}
+
+function viewReports() {
+  const ids = myClassIds();
+  if (!ids.includes(S.reportClass)) S.reportClass = ids[0];
+  const c = C(S.reportClass);
+  if (!c) return '<h1>Reports</h1><p class="empty">No classes.</p>';
+  const segs = [...SEGS.AM, ...SEGS.PM];
+  const segTot = segs.map(seg => { const sess = SEGS.AM.includes(seg) ? 'AM' : 'PM'; const cp = cpOf(c.id, sess); const t = {H: 0, A: 0, L: 0}; for (const d of DAYS) for (const st of roster(c.id)) { const v = S.marks[K(d, st.id, cp.id, seg)]; if (v) t[v]++; } return {seg, t}; });
+  const max = Math.max(1, ...segTot.map(x => x.t.A + x.t.L));
+  return `<div class="row"><div><h1>${esc(c.name)} report</h1><p class="sub">${esc(fmtDay(DAYS[0]))} to ${esc(fmtDay(TODAY))} · ${DAYS.length} school days</p></div><div class="spacer"></div>
+    <select class="f" id="repClass" aria-label="Class">${classes.filter(x => ids.includes(x.id)).map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+  <div class="panel" style="margin-bottom:14px"><h2>Absences and lates by section</h2>${segTot.map(({seg, t}) => `<div class="row" style="margin:8px 0;flex-wrap:nowrap"><span style="width:120px;flex:none">${esc(seg)}</span><div class="bar" style="flex:1;height:14px"><i style="width:${t.A / max * 100}%;background:var(--abs)"></i><i style="width:${t.L / max * 100}%;background:var(--late)"></i></div><span class="note" style="width:120px;flex:none;text-align:right">${t.A} absent · ${t.L} late</span></div>`).join('')}</div>
+  <div class="panel"><h2>By student</h2><div class="scroll"><table><thead><tr><th>Student</th>${segs.map(s => `<th class="segh">${esc(s)}</th>`).join('')}<th>Attended</th></tr></thead><tbody>
+  ${roster(c.id).map(st => { const sm = stuSummary(st); const tot = Object.values(sm).reduce((a, x) => ({H: a.H + x.H, A: a.A + x.A, L: a.L + x.L}), {H: 0, A: 0, L: 0}); const all = tot.H + tot.A + tot.L; const pct = all ? Math.round((tot.H + tot.L) / all * 100) : 0;
+    return `<tr><td style="white-space:nowrap"><button class="btn sm ghost" data-student="${st.id}">${esc(st.last)}, ${esc(st.first)}</button></td>${segs.map(seg => `<td class="segc">${sm[seg].A ? pill('A', sm[seg].A + 'A') : ''} ${sm[seg].L ? pill('L', sm[seg].L + 'L') : ''}${!sm[seg].A && !sm[seg].L ? '<span class="note">—</span>' : ''}</td>`).join('')}<td style="${pct < 90 ? 'color:var(--abs);font-weight:700' : ''}">${pct}%</td></tr>`; }).join('')}
+  </tbody></table></div><p class="note">Attended = Here or Late, across all five sections. Red = below 90%.</p></div>`;
+}
+
+function viewTexts() {
+  const sendsAt = {AM: '7:30 am', PM: '12:15 pm'};
+  const block = sess => teachers.filter(t => cps.some(c => c.t === t.id && c.s === sess)).map(t => {
+    const mine = cps.filter(c => c.t === t.id && c.s === sess);
+    const head = sess === 'PM' ? `Afternoon update ${fmtDay(S.day)} - this morning:` : `Morning update ${fmtDay(S.day)} - ${prevDay(S.day) ? fmtDay(prevDay(S.day)) : 'previous'} afternoon:`;
+    const lines = mine.map(cp => sess === 'PM' ? classLine(cp.classId, 'AM', S.day) : classLine(cp.classId, 'PM', prevDay(S.day)));
+    return `<div style="margin:12px 0"><div class="note"><b style="color:var(--ink)">${esc(t.name)}</b> · ${esc(t.phone)}</div><div class="sms">${esc(head + ' ' + lines.join('. '))}</div></div>`;
+  }).join('');
+  return `<div class="row"><div><h1>Daily texts</h1><p class="sub">What each teacher would get. Texting is switched off in the real app for now; this page shows what the messages would say.</p></div><div class="spacer"></div>${dayPicker('dayTexts')}</div>
+  <div class="grid g2"><div class="panel"><h2>Morning teachers · ${sendsAt.AM}</h2><p class="note">Who missed the previous school day's Mincha or Second Seder.</p>${block('AM')}</div>
+  <div class="panel"><h2>Afternoon teachers · ${sendsAt.PM}</h2><p class="note">Who missed this morning's Night Seder, Shachris or First Seder.</p>${block('PM')}</div></div>`;
+}
+
+const RENDER = {today: viewToday, enter: viewEnter, scan: viewScan, review: viewReview, classes: viewClasses, students: viewStudents, reports: viewReports, texts: viewTexts};
+function render() {
+  if (isTeacher() && S.view === 'texts') S.view = 'today';
+  renderRole(); renderNav();
+  $('#app').innerHTML = RENDER[S.view]() + `<p class="note" style="margin-top:28px">Demo with made-up sample students, teachers and phone numbers (555). Changes stay in this browser only. <button class="btn sm ghost" id="reset">Reset demo</button></p>`;
+  save();
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'role') { S.role = t.value; S.view = 'today'; render(); return; }
+  if (t.id && t.id.startsWith('day')) { S.day = t.value; S.fill = {}; render(); return; }
+  if (t.id === 'enterCp') { S.enterCp = Number(t.value); render(); return; }
+  if (t.id === 'scanCp') { S.scanCp = Number(t.value); S.fill = {}; render(); return; }
+  if (t.id === 'repClass') { S.reportClass = Number(t.value); render(); return; }
+  if (t.dataset.teacher) { P(Number(t.dataset.teacher)).t = Number(t.value); toast('Teacher changed.'); render(); return; }
+  if (t.dataset.move && t.value) { const st = students.find(s => s.id === Number(t.dataset.move)); st.classId = Number(t.value); toast(`${nm(st)} moved to ${C(st.classId).name}.`); render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { S.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.view) { S.view = b.dataset.view; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.go) { S.view = b.dataset.go; if (b.dataset.go === 'enter') S.enterCp = Number(b.dataset.cp); else { S.scanCp = Number(b.dataset.cp); S.fill = {}; } render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.student) { S.student = Number(b.dataset.student); S.view = 'students'; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.b) { const k = b.dataset.b; S.fill[k] = !S.fill[k]; b.classList.toggle('on', S.fill[k]); b.setAttribute('aria-pressed', S.fill[k] ? 'true' : 'false'); return; }
+  if (b.id === 'reset') { S = {role: 'admin', view: 'today', day: TODAY, marks: seedMarks(), reviews: [], enterCp: null, scanCp: null, fill: {}, student: null, reportClass: 1};
+    cps = [{id: 1, classId: 1, s: 'AM', t: 1}, {id: 2, classId: 1, s: 'PM', t: 4}, {id: 3, classId: 2, s: 'AM', t: 2}, {id: 4, classId: 2, s: 'PM', t: 4}, {id: 5, classId: 3, s: 'AM', t: 3}, {id: 6, classId: 3, s: 'PM', t: 5}];
+    toast('Demo reset.'); render(); return; }
+  if (b.id === 'allHere') { document.querySelectorAll('#enterForm input[value=H]').forEach(r => r.checked = true); return; }
+  if (b.id === 'clearFill') { S.fill = {}; render(); return; }
+  if (b.id === 'fillRandom') {
+    const cp = P(S.scanCp); S.fill = {}; seed = Date.now() & 0xffff;
+    roster(cp.classId).forEach((st, i) => SEGS[cp.s].forEach((seg, j) => { const r = rnd(); if (r < .08) S.fill[`${st.id}|${j}|A`] = true; else if (r < .14) S.fill[`${st.id}|${j}|L`] = true; else if (r < .2) S.fill[`${st.id}|${j}|H`] = true; }));
+    const st = roster(cp.classId)[2]; S.fill[`${st.id}|1|H`] = true; S.fill[`${st.id}|1|A`] = true; // one double mark -> review
+    render(); return;
+  }
+  if (b.id === 'doScan') {
+    const cp = P(S.scanCp), paper = $('#paper');
+    const line = document.createElement('div'); line.className = 'scanline'; paper.appendChild(line);
+    b.disabled = true;
+    setTimeout(() => {
+      let saved = 0, flagged = 0;
+      S.reviews = S.reviews.filter(r => !(r.cp === cp.id && r.day === S.day));
+      for (const st of roster(cp.classId)) SEGS[cp.s].forEach((seg, j) => {
+        const filled = ST.map(o => o.c).filter(c => S.fill[`${st.id}|${j}|${c}`]);
+        const k = K(S.day, st.id, cp.id, seg);
+        if (filled.length > 1) { delete S.marks[k]; S.reviews.push({sid: st.id, cp: cp.id, seg, day: S.day, filled}); flagged++; }
+        else { S.marks[k] = filled[0] || 'H'; saved++; }
+      });
+      toast(`Sheet read: ${saved} marks saved${flagged ? `, ${flagged} sent to Review` : ''}.`);
+      S.fill = {}; S.view = flagged ? 'review' : 'today'; render(); window.scrollTo(0, 0);
+    }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 1100);
+  }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'enterForm') {
+    const cp = P(S.enterCp);
+    for (const st of roster(cp.classId)) SEGS[cp.s].forEach((seg, j) => { const v = e.target.querySelector(`input[name="m_${st.id}_${j}"]:checked`); if (v) S.marks[K(S.day, st.id, cp.id, seg)] = v.value; });
+    toast('Attendance saved.'); render();
+  }
+  if (e.target.id === 'reviewForm') {
+    const items = S.reviews.filter(r => myCps().some(c => c.id === r.cp));
+    let n = 0;
+    items.forEach((r, i) => { const v = e.target.querySelector(`input[name="r_${i}"]:checked`); if (v) { S.marks[K(r.day, r.sid, r.cp, r.seg)] = v.value; S.reviews.splice(S.reviews.indexOf(r), 1); n++; } });
+    toast(n ? `Saved ${n} reviewed mark${n > 1 ? 's' : ''}.` : 'Pick a mark for each row first.'); render();
+  }
+});
+render();
+}
+</script>
