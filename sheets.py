@@ -54,6 +54,7 @@ def draw_sheet(c: canvas.Canvas, spec: dict):
     students = spec["students"]
     lay = L.sheet_layout(tpl, len(students), spec["start"])
     weekly = tpl.get("mode") == "weekly"
+    multi = len(lay["groups"]) > 1
     for page in range(1, lay["pages"] + 1):
         # Corner markers
         for mid in L.MARKERS:
@@ -112,6 +113,14 @@ def draw_sheet(c: canvas.Canvas, spec: dict):
                 c.drawCentredString(cx, _Y(hy - 9), g["day"].strftime("%a"))
                 c.setFont("Helvetica", 6.5)
                 c.drawCentredString(cx, _Y(hy), g["day"].strftime("%m/%d"))
+            elif multi:  # named sections, e.g. Shachris
+                cx = (g["xs"][0] + g["xs"][-1]) / 2
+                width = (g["xs"][-1] - g["xs"][0]) + 2 * lay["radius"] + 8
+                c.setFont("Helvetica-Bold", _fit(c, g["label"], "Helvetica-Bold", 9, width))
+                c.drawCentredString(cx, _Y(hy - 10), g["label"])
+                c.setFont("Helvetica-Bold", 7)
+                for s, x in zip(tpl["statuses"], g["xs"]):
+                    c.drawCentredString(x, _Y(hy), s["code"])
             else:
                 c.setFont("Helvetica-Bold", 8)
                 for s, x in zip(tpl["statuses"], g["xs"]):
@@ -122,7 +131,7 @@ def draw_sheet(c: canvas.Canvas, spec: dict):
         c.setStrokeColor(black)
         c.setLineWidth(0.8)
         c.line(L.LEFT, _Y(L.TABLE_TOP - 2), L.RIGHT, _Y(L.TABLE_TOP - 2))
-        if weekly:  # light dividers between days
+        if multi:  # light dividers between days / sections
             c.setStrokeColor(LIGHT)
             c.setLineWidth(0.5)
             for g in lay["groups"][1:]:

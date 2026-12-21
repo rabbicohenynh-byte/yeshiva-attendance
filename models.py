@@ -60,7 +60,10 @@ class Template(Base):
     name: Mapped[str] = mapped_column(String(80))
     school_name: Mapped[str] = mapped_column(String(120), default="")
     title: Mapped[str] = mapped_column(String(80), default="Attendance")
-    mode: Mapped[str] = mapped_column(String(10), default="daily")  # daily | weekly
+    mode: Mapped[str] = mapped_column(String(10), default="daily")  # daily | weekly | segments
+    # For mode "segments": JSON list of section names on one sheet, e.g. ["Night Seder", "Shachris", "First Seder"]
+    segments_json: Mapped[str] = mapped_column(Text, default="[]")
+    default_for: Mapped[str] = mapped_column(String(2), default="")  # "AM"/"PM": used for that session's classes
     # JSON list of {"code": "A", "label": "Absent", "category": "absent"}
     statuses_json: Mapped[str] = mapped_column(Text)
     blank_means: Mapped[str] = mapped_column(String(10), default="P")  # status code, or "" = needs review
@@ -74,10 +77,14 @@ class Template(Base):
     def statuses(self) -> list[dict]:
         return json.loads(self.statuses_json or "[]")
 
+    @property
+    def segments(self) -> list[str]:
+        return json.loads(self.segments_json or "[]") if self.mode == "segments" else []
+
     def snapshot(self) -> dict:
         return {
             "name": self.name, "school_name": self.school_name, "title": self.title, "mode": self.mode,
-            "statuses": self.statuses, "blank_means": self.blank_means, "row_height": self.row_height,
+            "statuses": self.statuses, "segments": self.segments, "blank_means": self.blank_means, "row_height": self.row_height,
             "show_code": self.show_code, "notes_column": self.notes_column, "instructions": self.instructions,
         }
 
@@ -158,6 +165,10 @@ class ClassPeriod(Base):
     def effective_template(self, db) -> Template:
         if self.template:
             return self.template
+        if self.session:
+            t = db.query(Template).filter_by(default_for=self.session).first()
+            if t:
+                return t
         if self.teacher and self.teacher.template:
             return self.teacher.template
         return db.query(Template).filter_by(is_default=True).first() or db.query(Template).first()
@@ -275,6 +286,7 @@ class ScanRow(Base):
     scan_id: Mapped[int] = mapped_column(ForeignKey("scans.id", ondelete="CASCADE"))
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"))
     day: Mapped[date] = mapped_column(Date)
+    segment: Mapped[str] = mapped_column(String(40), default="")
     detected: Mapped[str] = mapped_column(String(10), default="")
     fills_json: Mapped[str] = mapped_column(Text, default="[]")
     flagged: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -287,11 +299,12 @@ class ScanRow(Base):
 
 class Attendance(Base):
     __tablename__ = "attendance"
-    __table_args__ = (UniqueConstraint("student_id", "class_period_id", "day"),)
+    __table_args__ = (UniqueConstraint("student_id", "class_period_id", "day", "segment"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"))
     class_period_id: Mapped[int] = mapped_column(ForeignKey("class_periods.id", ondelete="CASCADE"))
     day: Mapped[date] = mapped_column(Date, index=True)
+    segment: Mapped[str] = mapped_column(String(40), default="")  # e.g. "Shachris"; "" for single-section sheets
     code: Mapped[str] = mapped_column(String(10))
     category: Mapped[str] = mapped_column(String(20))
     source: Mapped[str] = mapped_column(String(20), default="scan")  # scan | manual
@@ -356,6 +369,15 @@ def _migrate():
                     default = int(default)
                 dflt = f" DEFAULT {default!r}" if default is not None else ""
                 conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl_type}{dflt}'))
+        # Older databases: one attendance mark per student/period/day. Rebuild so each section gets its own mark.
+        ddl = conn.execute(text("SELECT sql FROM sqlite_master WHERE name='attendance'")).scalar() or ""
+        if ddl and "segment)" not in ddl.replace('"', "").replace(" ", ""):
+            cols = ", ".join(f'"{c.name}"' for c in Base.metadata.tables["attendance"].columns)
+            conn.execute(text("ALTER TABLE attendance RENAME TO attendance_old"))
+            conn.execute(text("DROP INDEX IF EXISTS ix_attendance_day"))
+            Base.metadata.tables["attendance"].create(conn)
+            conn.execute(text(f"INSERT INTO attendance ({cols}) SELECT {cols} FROM attendance_old"))
+            conn.execute(text("DROP TABLE attendance_old"))
 
 
 def init_db():
@@ -369,6 +391,15 @@ def init_db():
             db.add(Template(name="Weekly - absences only", mode="weekly", notes_column=False, blank_means="P",
                             statuses_json=json.dumps([DEFAULT_STATUSES[1], DEFAULT_STATUSES[2]]),
                             instructions="Fill A for absent or T for tardy under each day. Blank = Present."))
+        seder_statuses = json.dumps([{"code": "H", "label": "Here", "category": "present"},
+                                     {"code": "A", "label": "Absent", "category": "absent"},
+                                     {"code": "L", "label": "Late", "category": "tardy"}])
+        for sess, name, segs in (("AM", "Morning (Night Seder, Shachris, First Seder)", ["Night Seder", "Shachris", "First Seder"]),
+                                 ("PM", "Afternoon (Mincha, Second Seder)", ["Mincha", "Second Seder"])):
+            if not db.query(Template).filter_by(default_for=sess).first():
+                db.add(Template(name=name, title="Attendance", mode="segments", segments_json=json.dumps(segs),
+                                statuses_json=seder_statuses, blank_means="H", default_for=sess, notes_column=False,
+                                instructions="For each section fill H (here), A (absent) or L (late). Blank = Here."))
         if not db.query(SchoolYear).first():
             today = date.today()
             start = today.year if today.month >= 7 else today.year - 1

@@ -35,6 +35,6 @@
 <h3>By class period</h3><table><tr><th>Class period</th><th>Present</th><th>Tardy</th><th>Absent</th><th>Excused</th><th>Rate</th></tr>
 {% for cp, sm in period_summ %}<tr><td>{{ cp.label }}</td><td>{{ sm.counts.present }}</td><td>{{ sm.counts.tardy }}</td><td>{{ sm.counts.absent }}</td><td>{{ sm.counts.excused }}</td><td>{{ rate(sm.rate) }}</td></tr>{% endfor %}</table>
 <h3>History</h3><div class="table-wrap"><table><tr><th>Date</th><th>Marks</th></tr>
-{% for d, rs in days %}<tr><td>{{ d.strftime('%a %b %d') }}</td><td>{% for r in rs %}<span class="small muted">P{{ r.class_period.period }}</span> {{ pill(r.category, r.code) }}{% if r.note %} <i class="small">{{ r.note }}</i>{% endif %} &nbsp; {% endfor %}</td></tr>
+{% for d, rs in days %}<tr><td>{{ d.strftime('%a %b %d') }}</td><td>{% for r in rs %}<span class="small muted">{{ r.segment or r.class_period.when }}</span> {{ pill(r.category, r.code) }}{% if r.note %} <i class="small">{{ r.note }}</i>{% endif %} &nbsp; {% endfor %}</td></tr>
 {% else %}<tr><td class="muted" colspan="2">No attendance in this date range.</td></tr>{% endfor %}</table></div></div>
 {% endblock %}

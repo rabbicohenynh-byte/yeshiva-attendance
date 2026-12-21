@@ -28,6 +28,7 @@ with SessionLocal() as db:
                     teacher_id=t.id))
     # Morning teachers Smith/Chen/Lee; afternoon teachers Ortiz (3A, 3B) and Park (4A)
     pm_for = {0: 3, 1: 3, 2: 4}
+    segs = {sess: db.query(Template).filter_by(default_for=sess).one().segments for sess in ("AM", "PM")}
     n = 1000
     today = date.today()
     for ci, (name, grade) in enumerate([("3A", "3"), ("3B", "3"), ("4A", "4")]):
@@ -56,15 +57,15 @@ with SessionLocal() as db:
                 if d.weekday() >= 5:
                     continue
                 for cp in cps:
-                    roll = random.random()
-                    code, cat = ("P", "present")
-                    if roll < (0.15 if chronic else 0.03):
-                        code, cat = ("A", "absent")
-                    elif roll < (0.18 if chronic else 0.05):
-                        code, cat = ("T", "tardy")
-                    elif roll < 0.06:
-                        code, cat = ("E", "excused")
-                    db.add(Attendance(student_id=st.id, class_period_id=cp.id, day=d, code=code, category=cat, source="manual"))
+                    for seg in segs[cp.session]:
+                        roll = random.random()
+                        code, cat = ("H", "present")
+                        if roll < (0.15 if chronic else 0.03):
+                            code, cat = ("A", "absent")
+                        elif roll < (0.20 if chronic else 0.06):
+                            code, cat = ("L", "tardy")
+                        db.add(Attendance(student_id=st.id, class_period_id=cp.id, day=d, segment=seg, code=code,
+                                          category=cat, source="manual"))
     set_setting(db, "sms_name_format", "initial")
     db.commit()
 print("Demo data loaded. Run: python app.py  then sign in as admin / password123")

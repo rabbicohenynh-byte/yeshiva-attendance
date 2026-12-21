@@ -2,7 +2,11 @@
 <form method="post" class="grid g2"><div class="card">
 <label>Template name</label><input name="name" value="{{ t.name if t }}" required style="width:100%">
 <div class="row"><div><label>School name (top of sheet)</label><input name="school_name" value="{{ t.school_name if t }}"></div><div><label>Sheet title</label><input name="title" value="{{ t.title if t else 'Attendance' }}"></div></div>
-<label>Layout</label><select name="mode"><option value="daily" {{ 'selected' if t and t.mode=='daily' }}>Daily — one sheet per day</option><option value="weekly" {{ 'selected' if t and t.mode=='weekly' }}>Weekly — Mon–Fri columns on one sheet</option></select>
+<label>Layout</label><select name="mode"><option value="daily" {{ 'selected' if t and t.mode=='daily' }}>Daily — one sheet per day</option><option value="weekly" {{ 'selected' if t and t.mode=='weekly' }}>Weekly — Mon–Fri columns on one sheet</option>
+<option value="segments" {{ 'selected' if t and t.mode=='segments' }}>Sections — several sections on one daily sheet (e.g. Shachris, First Seder)</option></select>
+<label>Section names, one per line (for the “Sections” layout, up to 6)</label><textarea name="segments" rows="3">{{ (t.segments|join('\n')) if t }}</textarea>
+<label>Use automatically for</label><select name="default_for"><option value="">— (assign to teachers / classes by hand)</option>
+<option value="AM" {{ 'selected' if t and t.default_for=='AM' }}>All Morning (AM) sessions</option><option value="PM" {{ 'selected' if t and t.default_for=='PM' }}>All Afternoon (PM) sessions</option></select>
 <label>Bubbles — one per line: <code>CODE | Label | category</code> (category = present, absent, tardy or excused)</label>
 <textarea name="statuses" rows="6" style="font-family:monospace">{% if t %}{% for s in t.statuses %}{{ s.code }} | {{ s.label }} | {{ s.category }}
 {% endfor %}{% else %}P | Present | present

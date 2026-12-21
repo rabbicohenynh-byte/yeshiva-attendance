@@ -98,18 +98,29 @@ def class_status(db, cls: SchoolClass, session: str, day: date, fmt: str, includ
                                        Attendance.day == day).all()
     if not recs:
         return f"{cls.name}: {'morning' if session == 'AM' else 'afternoon'} attendance not turned in yet."
-    groups = defaultdict(list)
+    by_seg = defaultdict(lambda: defaultdict(list))
+    seg_order = []
     for r in sorted(recs, key=lambda r: (r.student.last_name, r.student.first_name)):
+        if r.segment not in seg_order:
+            seg_order.append(r.segment)
         if r.category == "present" or (r.category == "tardy" and not include_tardy):
             continue
-        groups[r.category].append(_name(r.student, fmt))
-    if not groups:
-        return f"{cls.name}: everyone present ({len(recs)})."
-    parts = []
-    for cat, label in (("absent", "Absent"), ("excused", "Excused"), ("tardy", "Tardy")):
-        if groups.get(cat):
-            parts.append(f"{label} ({len(groups[cat])}): {', '.join(groups[cat])}")
-    line = f"{cls.name}: " + "; ".join(parts)
+        by_seg[r.segment][r.category].append(_name(r.student, fmt))
+    if not by_seg:
+        return f"{cls.name}: everyone present ({len({r.student_id for r in recs})})."
+    tpl = cps[0].effective_template(db)
+    order = (tpl.segments if tpl else []) + [s for s in seg_order if s not in (tpl.segments if tpl else [])]
+    chunks = []
+    for seg in order:
+        groups = by_seg.get(seg)
+        if not groups:
+            continue
+        parts = []
+        for cat, label in (("absent", "Absent"), ("excused", "Excused"), ("tardy", "Late" if seg else "Tardy")):
+            if groups.get(cat):
+                parts.append(f"{label} ({len(groups[cat])}): {', '.join(groups[cat])}")
+        chunks.append((f"{seg} - " if seg else "") + "; ".join(parts))
+    line = f"{cls.name}: " + " / ".join(chunks)
     return line if line.endswith(".") else line + "."
 
 

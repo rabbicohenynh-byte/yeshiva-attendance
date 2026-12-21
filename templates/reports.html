@@ -15,6 +15,6 @@
 {% for r in data.rows %}<tr><td style="white-space:nowrap"><a href="{{ url_for('student_view', sid=r.student.id) }}">{{ r.student.sheet_name }}</a>{% if r.moved %} <span class="small muted">(moved)</span>{% endif %}</td>
 <td>{{ r.sum.counts.present }}</td><td>{{ r.sum.counts.tardy }}</td><td>{{ r.sum.counts.absent }}</td><td>{{ r.sum.counts.excused }}</td>
 <td style="{{ 'color:var(--bad);font-weight:700' if r.sum.absence_rate and r.sum.absence_rate >= 10 }}">{{ rate(r.sum.rate) }}</td>
-{% for d in data.days %}<td class="cell">{% for a in r.grid.get(d, []) %}<span class="pill c-{{ a.category }}" title="P{{ a.class_period.period }}">{{ a.code }}</span>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table>
+{% for d in data.days %}<td class="cell">{% for a in r.grid.get(d, []) %}<span class="pill c-{{ a.category }}" title="{{ a.segment or a.class_period.when }}">{{ a.code }}</span>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table>
 <p class="small muted">Rate = (present + tardy) ÷ periods recorded. Red = absent 10% or more (chronic absence).</p></div>
 {% elif not cls %}<div class="card muted">Pick a class to see its report. For one student, open them from the Students page.</div>{% endif %}{% endblock %}

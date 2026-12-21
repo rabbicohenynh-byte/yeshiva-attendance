@@ -14,7 +14,7 @@ Other devices on the school network (iPads, phones) use `http://<this-computer's
 
 To try it with sample data first, run `python demo_data.py` before `python app.py`, then sign in as **admin / password123**, or as a teacher: **smith / teacher123** (morning) or **ortiz / teacher123** (afternoon).
 
-Run the tests: `python tests/test_omr.py && python tests/test_app.py && python tests/test_teachers_texts.py`
+Run the tests: `python tests/test_omr.py && python tests/test_app.py && python tests/test_teachers_texts.py && python tests/test_seder.py`
 
 ## Daily workflow
 
@@ -57,6 +57,15 @@ Teachers cannot edit rosters, students, templates, other teachers, imports or se
 
 When you add a class, pick a **Morning teacher** and an **Afternoon teacher**. Each one gets their own sheet. On an existing class, set each row's **Session** to Morning or Afternoon. Class imports accept a `Session` column (Morning/Afternoon or AM/PM).
 
+## Sections: Night Seder, Shachris, First Seder / Mincha, Second Seder
+
+Morning teachers get one sheet per day with three sections: **Night Seder, Shachris, First Seder**. Afternoon teachers get two: **Mincha, Second Seder**. Each section has three bubbles: **H** = Here, **A** = Absent, **L** = Late. A blank section counts as Here; you can change that on the template.
+
+- This happens automatically for every class session marked Morning or Afternoon, using the templates *"Morning (Night Seder, Shachris, First Seder)"* and *"Afternoon (Mincha, Second Seder)"*.
+- To rename sections or add another, open *Templates*, choose the **Sections** layout, and list the names one per line (up to 6).
+- Every section is saved as its own mark, so reports, student pages and texts show exactly which seder a student missed. Online entry (*Enter*) shows one row of H/A/L buttons per section.
+- A database from an older version is upgraded automatically the first time the new version starts.
+
 ## Daily texts (admin → *Texts*)
 
 | When (adjustable) | Who gets it | What it says |
@@ -77,6 +86,12 @@ Setup:
 The schedule runs inside the app, so the app must be running at those times. If you would rather use Windows Task Scheduler or cron, run `python notify.py morning` / `python notify.py afternoon` (add `--dry` to preview). Nobody is texted twice for the same day. Replies of STOP are handled by Twilio.
 
 **Privacy:** texts show *first name + last initial* by default. Texts go to personal phones, so consider getting teachers' written opt-in and checking your district's policy.
+
+## Running in the cloud
+
+The repository includes a `Dockerfile`, so any host that runs containers can run the app (Render, Railway, Fly.io, DigitalOcean, or a VPS). The important part is a **persistent disk** mounted at `/data`, which holds the database, photos and scans. Without one, your data is lost whenever the server restarts.
+
+Example on Render: *New → Web Service → connect this GitHub repo → Docker*. Then add a **Disk** mounted at `/data` (1 GB is plenty to start). This costs about $7/month for the service plus a few cents per GB for the disk.
 
 ## Deployment notes
 

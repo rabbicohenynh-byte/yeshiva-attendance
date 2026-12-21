@@ -41,13 +41,19 @@ def group_days(tpl: dict, start: date) -> list[date]:
 
 def sheet_layout(tpl: dict, n_students: int, start: date) -> dict:
     statuses = tpl["statuses"]
-    days = group_days(tpl, start)
+    if tpl.get("mode") == "segments" and tpl.get("segments"):
+        labels = list(tpl["segments"])
+        days = [start] * len(labels)
+    else:
+        days = group_days(tpl, start)
+        labels = [d.strftime("%a") for d in days] if len(days) > 1 else [""]
+    segment_names = labels if tpl.get("mode") == "segments" else [""] * len(days)
     n_s, n_g = len(statuses), len(days)
     rh = float(tpl.get("row_height") or 22.0)
     rows_per_page = max(1, int((TABLE_BOTTOM - TABLE_TOP) // rh))
     pages = max(1, -(-n_students // rows_per_page))
 
-    weekly = tpl.get("mode") == "weekly"
+    weekly = n_g > 1  # several column groups (days of the week, or sections like Shachris / Mincha)
     notes_w = 105.0 if (tpl.get("notes_column") and not weekly) else 0.0
     code_w = 52.0 if tpl.get("show_code", True) else 0.0
     name_w = 150.0 if weekly else 165.0
@@ -61,7 +67,7 @@ def sheet_layout(tpl: dict, n_students: int, start: date) -> dict:
     groups = []
     for g in range(n_g):
         xs = [bx0 + spacing * (g * (n_s + gap) + s + 0.5) for s in range(n_s)]
-        groups.append({"day": days[g], "xs": xs})
+        groups.append({"day": days[g], "xs": xs, "label": labels[g], "segment": segment_names[g]})
 
     return {
         "rows_per_page": rows_per_page, "pages": pages, "row_height": rh, "radius": radius,

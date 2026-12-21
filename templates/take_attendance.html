@@ -2,10 +2,12 @@
 <div class="row" style="align-items:center"><div><h1 style="margin-bottom:2px">{{ cp.school_class.name }} · {{ cp.when }} {{ cp.subject }}</h1>
 <div class="muted">{{ cp.teacher.full_name if cp.teacher }} · {{ day.strftime('%A, %B %d, %Y') }}</div></div>
 <form class="actions" method="get" style="justify-content:flex-end"><input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()"></form></div>
+{% set first = tpl.blank_means or tpl.statuses[0].code %}
 <form method="post" class="card" style="margin-top:12px"><input type="hidden" name="date" value="{{ day.isoformat() }}">
-<div class="actions" style="margin-bottom:8px"><button type="button" class="small secondary" onclick="document.querySelectorAll('input[value=\'{{ tpl.blank_means or tpl.statuses[0].code }}\']').forEach(r=>r.checked=true)">Mark all {{ tpl.blank_means or tpl.statuses[0].code }}</button></div>
-<div class="table-wrap"><table>{% for s in students %}{% set ex = existing.get(s.id) %}<tr><td>{{ loop.index }}</td><td><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.sheet_name }}</a>{% if s.has_medical_alert %} ⚕️{% endif %}
-{% if ex %}<div class="small muted">{{ ex.source }}</div>{% endif %}</td>
-<td><div class="radio-group">{% for st in tpl.statuses %}<label><input type="radio" name="s_{{ s.id }}" value="{{ st.code }}" {{ 'checked' if ex and ex.code==st.code }}><span class="c-{{ st.category }}" title="{{ st.label }}">{{ st.code }}</span></label>{% endfor %}</div></td>
-<td class="hide-sm"><input name="n_{{ s.id }}" value="{{ ex.note if ex }}" placeholder="note" size="14"></td></tr>{% endfor %}</table></div>
+<div class="actions" style="margin-bottom:8px"><button type="button" class="small secondary" onclick="document.querySelectorAll('input[type=radio][value=\'{{ first }}\']').forEach(r=>r.checked=true)">Mark everyone {{ first }}</button>
+<span class="small muted">{% for s in tpl.statuses %}<b>{{ s.code }}</b> = {{ s.label }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
+<div class="table-wrap"><table><tr><th>#</th><th>Student</th>{% for seg in segments %}<th>{{ seg or 'Status' }}{% if seg %} <button type="button" class="small secondary" style="padding:0 6px" onclick="document.querySelectorAll('input[data-seg=\'{{ loop.index0 }}\'][value=\'{{ first }}\']').forEach(r=>r.checked=true)" title="All {{ first }}">all {{ first }}</button>{% endif %}</th>{% endfor %}<th class="hide-sm">Note</th></tr>
+{% for s in students %}<tr><td>{{ loop.index }}</td><td><a href="{{ url_for('student_view', sid=s.id) }}">{{ s.sheet_name }}</a>{% if s.has_medical_alert %} ⚕️{% endif %}</td>
+{% for seg in segments %}{% set si = loop.index0 %}{% set ex = existing.get((s.id, seg)) %}<td><div class="radio-group">{% for st in tpl.statuses %}<label><input type="radio" data-seg="{{ si }}" name="s_{{ s.id }}_{{ si }}" value="{{ st.code }}" {{ 'checked' if ex and ex.code==st.code }}><span class="c-{{ st.category }}" title="{{ st.label }}">{{ st.code }}</span></label>{% endfor %}</div></td>{% endfor %}
+{% set ex0 = existing.get((s.id, segments[0])) %}<td class="hide-sm"><input name="n_{{ s.id }}" value="{{ ex0.note if ex0 }}" placeholder="note" size="12"></td></tr>{% endfor %}</table></div>
 <p><button>Save attendance</button></p></form>{% endblock %}

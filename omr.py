@@ -183,7 +183,7 @@ def read_page(warped: np.ndarray, tpl: dict, n_students: int, start, page_no: in
         for g, fills in zip(lay["groups"], groups):
             adj = [max(0.0, f - baseline) for f in fills]
             code, flagged, reason = decide(adj, codes, tpl.get("blank_means", ""))
-            out.append({"index": idx, "day": g["day"], "code": code, "flagged": flagged, "reason": reason,
+            out.append({"index": idx, "day": g["day"], "segment": g.get("segment", ""), "code": code, "flagged": flagged, "reason": reason,
                         "fills": [round(f, 3) for f in adj], "y": cy})
     return out
 

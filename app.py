@@ -174,14 +174,14 @@ def category_for(statuses: list[dict], code: str) -> str:
     return "present"
 
 
-def save_attendance(db, student_id, cp_id, day, code, statuses, source="manual", scan_id=None, note=None):
-    rec = db.query(Attendance).filter_by(student_id=student_id, class_period_id=cp_id, day=day).first()
+def save_attendance(db, student_id, cp_id, day, code, statuses, source="manual", scan_id=None, note=None, segment=""):
+    rec = db.query(Attendance).filter_by(student_id=student_id, class_period_id=cp_id, day=day, segment=segment).first()
     if not code:
         if rec:
             db.delete(rec)
         return
     if not rec:
-        rec = Attendance(student_id=student_id, class_period_id=cp_id, day=day)
+        rec = Attendance(student_id=student_id, class_period_id=cp_id, day=day, segment=segment)
         db.add(rec)
     rec.code, rec.category, rec.source, rec.scan_id = code, category_for(statuses, code), source, scan_id
     if note is not None:
@@ -298,10 +298,16 @@ def dashboard():
     day = parse_date(request.args.get("date"))
     periods = year_periods(db)
     cps = my_cp_ids(db)
+    # Per class period: count STUDENTS (a student can have several marks, one per section like Shachris)
+    worst = {}
+    rank = {"present": 0, "tardy": 1, "excused": 2, "absent": 3}
+    for cp_id, sid, cat in db.query(Attendance.class_period_id, Attendance.student_id, Attendance.category).filter(
+            Attendance.day == day):
+        if rank.get(cat, 0) >= rank.get(worst.get((cp_id, sid)), -1):
+            worst[(cp_id, sid)] = cat
     counts = defaultdict(Counter)
-    for cp_id, cat, n in (db.query(Attendance.class_period_id, Attendance.category, func.count())
-                          .filter(Attendance.day == day).group_by(Attendance.class_period_id, Attendance.category)):
-        counts[cp_id][cat] = n
+    for (cp_id, _sid), cat in worst.items():
+        counts[cp_id][cat] += 1
     rows = []
     for cp in periods:
         c = counts.get(cp.id, Counter())
@@ -817,6 +823,17 @@ def template_edit(tid=None):
         t.school_name = request.form.get("school_name", "").strip()
         t.title = request.form.get("title", "").strip() or "Attendance"
         t.mode = request.form.get("mode", "daily")
+        segs = [x.strip() for x in request.form.get("segments", "").splitlines() if x.strip()][:6]
+        if t.mode == "segments" and not segs:
+            flash("List at least one section name (one per line).", "error")
+            db.rollback()
+            return redirect(request.url)
+        t.segments_json = json.dumps(segs)
+        new_default_for = request.form.get("default_for", "")
+        if new_default_for:
+            for o in db.query(Template).filter(Template.default_for == new_default_for, Template.id != (t.id or 0)):
+                o.default_for = ""
+        t.default_for = new_default_for
         t.statuses_json = json.dumps(statuses)
         t.blank_means = request.form.get("blank_means", "")
         t.row_height = max(16.0, min(32.0, float(request.form.get("row_height") or 22)))
@@ -977,16 +994,17 @@ def process_image(db, img, batch, original_name, page_index, allowed_cps=None, u
         flagged = 0
         for r in results:
             sid = sids[r["index"]]
-            row = ScanRow(scan_id=scan.id, student_id=sid, day=r["day"], detected=r["code"],
+            row = ScanRow(scan_id=scan.id, student_id=sid, day=r["day"], segment=r["segment"], detected=r["code"],
                           fills_json=json.dumps(r["fills"]), flagged=r["flagged"], reason=r["reason"])
             if r["flagged"]:
                 flagged += 1
-                crel = f"{batch}/{scan.id}_{r['index']}_{r['day'].isoformat()}.jpg"
+                crel = f"{batch}/{scan.id}_{r['index']}_{r['day'].isoformat()}_{secure_filename(r['segment'])}.jpg"
                 with open(os.path.join(SCAN_DIR, crel), "wb") as f:
                     f.write(omr.row_crop(warped, r["y"], float(tpl.get("row_height", 22))))
                 row.crop_path = crel
             else:
-                save_attendance(db, sid, sheet.class_period_id, r["day"], r["code"], tpl["statuses"], "scan", scan.id)
+                save_attendance(db, sid, sheet.class_period_id, r["day"], r["code"], tpl["statuses"], "scan", scan.id,
+                                segment=r["segment"])
             db.add(row)
         scan.status = "review" if flagged else "ok"
         scan.message = f"{len(results)} marks read" + (f", {flagged} need review" if flagged else "")
@@ -1071,7 +1089,7 @@ def review():
             require_cp(db, sheet.class_period_id)
             if code != "skip":
                 save_attendance(db, row.student_id, sheet.class_period_id, row.day, code,
-                                sheet.template["statuses"], "scan", row.scan_id)
+                                sheet.template["statuses"], "scan", row.scan_id, segment=row.segment)
             row.resolved = True
             n += 1
         for sc in db.query(Scan).filter_by(status="review"):
@@ -1100,15 +1118,18 @@ def take_attendance(cp_id):
     day = parse_date(request.values.get("date"))
     tpl = cp.effective_template(db)
     studs = cp.school_class.students
+    segments = tpl.segments or [""]
     if request.method == "POST":
         for s in studs:
-            save_attendance(db, s.id, cp.id, day, request.form.get(f"s_{s.id}", ""), tpl.statuses, "manual",
-                            note=request.form.get(f"n_{s.id}", "").strip())
+            for i, seg in enumerate(segments):
+                save_attendance(db, s.id, cp.id, day, request.form.get(f"s_{s.id}_{i}", ""), tpl.statuses, "manual",
+                                note=request.form.get(f"n_{s.id}", "").strip(), segment=seg)
         db.commit()
         flash("Attendance saved.", "ok")
         return redirect(url_for("take_attendance", cp_id=cp_id, date=day.isoformat()))
-    existing = {a.student_id: a for a in db.query(Attendance).filter_by(class_period_id=cp_id, day=day)}
-    return render_template("take_attendance.html", cp=cp, day=day, tpl=tpl, students=studs, existing=existing)
+    existing = {(a.student_id, a.segment): a for a in db.query(Attendance).filter_by(class_period_id=cp_id, day=day)}
+    return render_template("take_attendance.html", cp=cp, day=day, tpl=tpl, students=studs, existing=existing,
+                           segments=segments)
 
 
 # ---------------------------------------------------------------- reports

@@ -21,7 +21,7 @@
 {% else %}<tr><td colspan="5" class="muted">No classes yet. <a href="{{ url_for('import_data') }}">Import classes</a> or <a href="{{ url_for('classes') }}">add one</a>.</td></tr>{% endfor %}</table></div></div>
 <div class="card"><h2>Absent / excused</h2><table>
 {% for a in absent %}<tr><td><a href="{{ url_for('student_view', sid=a.student_id) }}">{{ a.student.display_name }}</a>{% if a.student.has_medical_alert %} <span title="Medical alert">⚕️</span>{% endif %}</td>
-<td>{{ pill(a.category, a.code) }}</td><td class="small muted">{{ a.class_period.school_class.name }} {{ SESSION_NAMES.get(a.class_period.session) or 'P' ~ a.class_period.period }}</td>
+<td>{{ pill(a.category, a.code) }}{% if a.segment %} <span class="small muted">{{ a.segment }}</span>{% endif %}</td><td class="small muted">{{ a.class_period.school_class.name }} {{ SESSION_NAMES.get(a.class_period.session) or 'P' ~ a.class_period.period }}</td>
 <td class="small">{% if a.student.contacts %}{{ a.student.contacts[0].name }} · <a href="tel:{{ a.student.contacts[0].phone }}">{{ a.student.contacts[0].phone }}</a>{% endif %}</td></tr>
 {% else %}<tr><td class="muted">Nobody marked absent.</td></tr>{% endfor %}</table></div></div>
 {% endblock %}
