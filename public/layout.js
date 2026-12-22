@@ -33,7 +33,7 @@
       return { R, list: sections(n).map(s => ({ ...s, xs: CODES.map((_, k) => s.cx + (k - 1) * GAP) })) };
     }
     const counts = secs.map(s => opts(s).length), total = counts.reduce((a, b) => a + b, 0);
-    const P = Math.min(22, (NX1 - NX0 - 16 * secs.length) / total), r = Math.min(8, P * 0.38);
+    const P = Math.min(22, (NX1 - NX0 - 16 * secs.length) / total), r = Math.min(6, P * 0.3);   // bubble radius (about 5.8 pt on a morning sheet)
     const spare = (NX1 - NX0 - 16 * secs.length - total * P) / secs.length;
     let x = NX0;
     const list = secs.map((s, i) => {
@@ -101,7 +101,7 @@
       g.list.forEach((s, si) => opts(secsIn[si]).forEach((code, k) => {
         const x = s.xs[k], label = code.length > 2 ? inner(code.slice(2)) : code;
         o += `<circle cx="${x}" cy="${y}" r="${g.R}" fill="#fff" stroke="#222" stroke-width="0.9"/>`;
-        o += t(x, y + 2, label, `font-size="${label.length > 2 ? 3.9 : 6}" fill="#c4c4c4" text-anchor="middle"`);
+        o += t(x, y + g.R * 0.27, label, `font-size="${(label.length > 2 ? 0.5 : 0.78) * g.R}" fill="#c4c4c4" text-anchor="middle"`);
       }));
       o += `<line x1="30" y1="${Y0 + (i + 1) * ROW_H}" x2="590" y2="${Y0 + (i + 1) * ROW_H}" stroke="#ddd" stroke-width="0.5"/>`;
     });
