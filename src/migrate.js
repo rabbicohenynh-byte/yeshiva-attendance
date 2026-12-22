@@ -2,9 +2,11 @@
 // the first time the app starts after an upload (same "d1_migrations" record `wrangler d1 migrations apply` uses).
 // When adding a new migration file, also add it to this list.
 import m0001 from '../migrations/0001_init.sql';
+import m0002 from '../migrations/0002_home_phone.sql';
 
 const MIGRATIONS = [
   ['0001_init.sql', m0001],
+  ['0002_home_phone.sql', m0002],
 ];
 
 function statements(sql) {

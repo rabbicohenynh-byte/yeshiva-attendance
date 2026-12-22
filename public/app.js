@@ -210,7 +210,7 @@ R.today = async () => {
   ${list.map(x => `<tr><td><b>${esc(x.c.name)}</b><div class="small muted">${SESS[x.s]}</div></td><td>${esc(tn(T(x.t)))}</td><td>${taken(x.c.id, x.s, day) ? secsOf(x.s).map(sec => { let a = 0, l = 0; for (const st of roster(x.c.id)) { const v = mark(st.id, x.c.id, x.s, day, sec); if (v === 'A') a++; if (v === 'L') l++; } return `<div class="small">${esc(sec)}: ${a ? pill('A', a + ' absent') : ''}${l ? pill('L', l + ' late') : ''}${!a && !l ? pill('H', 'all here') : ''}</div>`; }).join('') : pill(null, 'Not turned in')}</td>
   <td>${canEdit(x.c.id, x.s) ? `<button class="btn sm sec" data-enter="${x.key}">Enter</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No classes are assigned to you yet.</p>'}</div>
   <div class="card"><h2>Absent</h2>${absent.length ? `<div class="tw"><table class="stack"><thead><tr><th>Talmid</th><th>Missed</th><th>Parent</th></tr></thead><tbody>
-  ${absent.map(a => { const p = a.s.contacts.find(c => c.primary) || a.s.contacts[0]; return `<tr><td><button class="btn link" data-student="${a.s.id}">${esc(nm(a.s))}</button>${medAlert(a.s) ? ' ' + pill('A', 'medical') : ''}<div class="small muted">${esc(C(a.s.class_id)?.name || '')}</div></td><td>${a.secs.map(x => pill('A', x)).join('')}</td><td class="small">${p ? `${esc(p.name)}<br><a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Nobody marked absent.</p>'}</div></div>`;
+  ${absent.map(a => { const p = a.s.contacts.find(c => c.primary) || a.s.contacts[0]; return `<tr><td><button class="btn link" data-student="${a.s.id}">${esc(nm(a.s))}</button>${medAlert(a.s) ? ' ' + pill('A', 'medical') : ''}<div class="small muted">${esc(C(a.s.class_id)?.name || '')}</div></td><td>${a.secs.map(x => pill('A', x)).join('')}</td><td class="small">${p ? `${esc(p.name)}<br><a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}${a.s.home_phone ? `${p ? '<br>' : ''}Home: <a href="tel:${esc(a.s.home_phone)}">${esc(a.s.home_phone)}</a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Nobody marked absent.</p>'}</div></div>`;
 };
 
 R.enter = async () => {
@@ -367,7 +367,7 @@ async function studentCard(st) {
   const tabs = [['info', 'Contacts'], ['medical', 'Medical'], ['att', 'Attendance'], ['card', 'Emergency card']];
   const tab = ui.sTab || 'info';
   let body = '';
-  if (tab === 'info') body = `<dl class="kv"><dt>ID</dt><dd>${esc(st.code)}</dd><dt>Class</dt><dd>${esc(C(st.class_id)?.name || 'No class')}</dd><dt>Birthday</dt><dd>${esc(st.dob || '—')}</dd><dt>Address</dt><dd>${esc(st.address || '—')}</dd>
+  if (tab === 'info') body = `<dl class="kv"><dt>ID</dt><dd>${esc(st.code)}</dd><dt>Class</dt><dd>${esc(C(st.class_id)?.name || 'No class')}</dd><dt>Birthday</dt><dd>${esc(st.dob || '—')}</dd><dt>Address</dt><dd>${esc(st.address || '—')}</dd><dt>Home phone</dt><dd>${st.home_phone ? `<a href="tel:${esc(st.home_phone)}">${esc(st.home_phone)}</a>` : '—'}</dd>
     ${st.contacts.map(c => `<dt>${esc(c.rel || 'Contact')}${c.primary ? ' (call first)' : ''}</dt><dd><b>${esc(c.name)}</b><br><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>`).join('')}${st.notes ? `<dt>Notes</dt><dd>${esc(st.notes)}</dd>` : ''}</dl>`;
   else if (tab === 'medical') body = `${medAlert(st) ? '' : '<p class="muted">No medical alerts on file.</p>'}
     <dl class="kv"><dt>Allergies</dt><dd>${esc(st.allergies || '—')}</dd><dt>Medications</dt><dd>${esc(st.meds || '—')}</dd><dt>Conditions</dt><dd>${esc(st.conditions || '—')}</dd><dt>Doctor</dt><dd>${esc(st.doctor || '—')}</dd><dt>Insurance</dt><dd>${esc(st.insurance || '—')}</dd><dt>Emergency instructions</dt><dd>${esc(st.medical_notes || '—')}</dd></dl>
@@ -389,7 +389,7 @@ async function studentCard(st) {
 function emergencyCard(st) {
   return `<div class="paper ecard"><h4>EMERGENCY CARD</h4><div style="display:flex;gap:12px;align-items:center;margin:8px 0">${st.photo ? `<img src="${esc(st.photo)}" alt="" style="width:64px;height:64px;border-radius:8px;object-fit:cover">` : ''}<div><div style="font-size:18px;font-weight:700">${esc(nm(st))}</div><div class="m" style="margin:0">${esc(C(st.class_id)?.name || '')} · ID ${esc(st.code)}${st.dob ? ' · Born ' + esc(st.dob) : ''}</div></div></div>
   <table><tbody>${[['Allergies', st.allergies, 1], ['Medications', st.meds, 1], ['Conditions', st.conditions, 1], ['Instructions', st.medical_notes, 1], ['Doctor', st.doctor], ['Insurance', st.insurance]].map(([k, v, hot]) => `<tr><td style="width:110px;color:#555">${k}</td><td ${v && hot ? 'class="lo"' : ''}>${esc(v || '—')}</td></tr>`).join('')}
-  ${st.contacts.map(c => `<tr><td style="color:#555">${esc(c.rel || 'Contact')}</td><td><b>${esc(c.name)}</b> · ${esc(c.phone)}</td></tr>`).join('')}<tr><td style="color:#555">Address</td><td>${esc(st.address || '—')}</td></tr></tbody></table><div class="foot"><span>${esc(D.settings.school_name)}</span><span>Printed ${esc(fmt(todayIso()))}</span></div></div>`;
+  ${st.contacts.map(c => `<tr><td style="color:#555">${esc(c.rel || 'Contact')}</td><td><b>${esc(c.name)}</b> · ${esc(c.phone)}</td></tr>`).join('')}${st.home_phone ? `<tr><td style="color:#555">Home phone</td><td><b>${esc(st.home_phone)}</b></td></tr>` : ''}<tr><td style="color:#555">Address</td><td>${esc(st.address || '—')}</td></tr></tbody></table><div class="foot"><span>${esc(D.settings.school_name)}</span><span>Printed ${esc(fmt(todayIso()))}</span></div></div>`;
 }
 function studentForm(st) {
   const f = (id, l, v, ta) => `<div><label for="${id}">${l}</label>${ta ? `<textarea id="${id}">${esc(v)}</textarea>` : `<input id="${id}" value="${esc(v || '')}">`}</div>`;
@@ -397,7 +397,7 @@ function studentForm(st) {
   return `<form id="stuForm" data-id="${st.id || ''}"><h2>${st.id ? 'Edit ' + esc(nm(st)) : 'New talmid'}</h2>
   <div class="row"><div class="f0">${photoTag(st.first ? st : { first: '?', last: '' }, 64)}</div><div><label for="sfPhoto">Picture</label><input type="file" id="sfPhoto" accept="image/*"></div>${st.photo ? '<div class="f0"><label class="in"><input type="checkbox" id="sfNoPhoto"> Remove picture</label></div>' : ''}</div>
   <div class="row">${f('sf_first', 'First name', st.first)}${f('sf_last', 'Last name', st.last)}<div><label for="sf_class">Class</label>${sel('sf_class', [['', 'No class'], ...activeClasses().map(c => [c.id, c.name])], st.class_id || '')}</div></div>
-  <div class="row">${f('sf_dob', 'Birthday', st.dob)}${f('sf_address', 'Address', st.address)}${st.id ? '' : f('sf_code', 'ID (leave empty for automatic)', '')}</div>
+  <div class="row">${f('sf_dob', 'Birthday', st.dob)}${f('sf_address', 'Address', st.address)}${f('sf_home', 'Home phone', st.home_phone)}${st.id ? '' : f('sf_code', 'ID (leave empty for automatic)', '')}</div>
   <h3>Parents and contacts</h3>${contacts.map((c, i) => `<div class="row">${f(`sf_cn${i}`, 'Name', c.name)}${f(`sf_cr${i}`, 'Relationship', c.rel || (i === 0 ? 'Mother' : i === 1 ? 'Father' : ''))}${f(`sf_cp${i}`, 'Phone', c.phone)}<div class="f0"><label class="in"><input type="radio" name="sf_primary" value="${i}" ${c.primary || (i === 0 && !contacts.some(x => x.primary)) ? 'checked' : ''}> Call first</label></div></div>`).join('')}
   <h3>Medical</h3><div class="row">${f('sf_allergies', 'Allergies', st.allergies)}${f('sf_meds', 'Medications', st.meds)}</div><div class="row">${f('sf_conditions', 'Conditions', st.conditions)}${f('sf_doctor', 'Doctor and phone', st.doctor)}${f('sf_insurance', 'Insurance', st.insurance)}</div>${f('sf_mnotes', 'Emergency instructions', st.medical_notes, 1)}${f('sf_notes', 'Other notes', st.notes, 1)}
   <div class="acts" style="margin-top:14px"><button class="btn">Save</button><button class="btn sec" type="button" data-act="cancelStudent">Cancel</button><span class="spacer"></span>${st.id ? `<button class="btn danger" type="button" data-removestudent="${st.id}">Remove talmid</button>` : ''}</div></form>`;
@@ -518,11 +518,11 @@ async function buildReport() {
 }
 
 // ---------------------------------------------------------------- import
-const FIELDS = [['first', 'First name'], ['last', 'Last name'], ['full', 'Full name (Last, First)'], ['code', 'Talmid ID'], ['class_name', 'Class'], ['grade', 'Grade'], ['dob', 'Birthday'], ['address', 'Address'],
+const FIELDS = [['first', 'First name'], ['last', 'Last name'], ['full', 'Full name (Last, First)'], ['code', 'Talmid ID'], ['class_name', 'Class'], ['grade', 'Grade'], ['dob', 'Birthday'], ['address', 'Address'], ['home_phone', 'Home phone'],
   ['c1_name', 'Mother / contact 1 name'], ['c1_phone', 'Mother / contact 1 phone'], ['c2_name', 'Father / contact 2 name'], ['c2_phone', 'Father / contact 2 phone'],
   ['allergies', 'Allergies'], ['meds', 'Medications'], ['conditions', 'Medical conditions'], ['doctor', 'Doctor'], ['insurance', 'Insurance'], ['medical_notes', 'Emergency instructions'], ['notes', 'Notes']];
 const GUESS = { first: /^(first|first ?name|given|talmid first)/i, last: /^(last|last ?name|surname|family)/i, full: /^(name|student|talmid|full ?name|student name)$/i, code: /(^id$|student ?id|code|number)/i, class_name: /(class|shiur|homeroom|section)/i, grade: /grade|level/i,
-  dob: /(birth|dob)/i, address: /address|street/i, c1_name: /(mother|mom|parent ?1|guardian ?1)(?!.*(phone|cell|tel))/i, c1_phone: /(mother|mom|parent ?1|guardian ?1).*(phone|cell|tel)|^(phone|home phone|cell)$/i,
+  dob: /(birth|dob)/i, address: /address|street/i, c1_name: /(mother|mom|parent ?1|guardian ?1)(?!.*(phone|cell|tel))/i, c1_phone: /(mother|mom|parent ?1|guardian ?1).*(phone|cell|tel)|^(cell|cell ?phone)$/i, home_phone: /^(home ?phone|home ?tel(ephone)?|house ?phone|phone|telephone|home)$/i,
   c2_name: /(father|dad|parent ?2|guardian ?2)(?!.*(phone|cell|tel))/i, c2_phone: /(father|dad|parent ?2|guardian ?2).*(phone|cell|tel)/i, allergies: /allerg/i, meds: /medica/i, conditions: /condition|health/i, doctor: /doctor|physician/i, insurance: /insur/i, medical_notes: /emergency|instruction/i, notes: /^notes?$|comment/i };
 R.import = async () => {
   const im = ui.imp;
@@ -579,7 +579,7 @@ document.addEventListener('submit', async e => {
     if (f.id === 'promoteForm') { await api(`/classes/${f.dataset.id}/promote`, { body: { name: v('pfName'), grade: v('pfGrade'), year: v('pfYear'), am_teacher_id: Number(v('pfAm')) || null, pm_teacher_id: Number(v('pfPm')) || null } }); ui.promote = null; await reboot(); toast('Class moved up.'); await refresh(); return; }
     if (f.id === 'stuForm') {
       const contacts = []; for (let i = 0; i < 4; i++) if (f.querySelector('#sf_cn' + i)) contacts.push({ name: v('sf_cn' + i), rel: v('sf_cr' + i), phone: v('sf_cp' + i), primary: f.querySelector(`input[name=sf_primary][value="${i}"]`)?.checked });
-      const b = { id: f.dataset.id || undefined, first: v('sf_first'), last: v('sf_last'), class_id: v('sf_class') || null, dob: v('sf_dob'), address: v('sf_address'), code: v('sf_code'), contacts,
+      const b = { id: f.dataset.id || undefined, first: v('sf_first'), last: v('sf_last'), class_id: v('sf_class') || null, dob: v('sf_dob'), address: v('sf_address'), home_phone: v('sf_home'), code: v('sf_code'), contacts,
         allergies: v('sf_allergies'), meds: v('sf_meds'), conditions: v('sf_conditions'), doctor: v('sf_doctor'), insurance: v('sf_insurance'), medical_notes: v('sf_mnotes'), notes: v('sf_notes') };
       const file = f.querySelector('#sfPhoto').files[0];
       if (file) b.photo = await shrinkPhoto(file); else if (f.querySelector('#sfNoPhoto')?.checked) b.photo = '';

@@ -49,19 +49,21 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
   await p.fill('#ncName', 'Shiur Bet'); await p.selectOption('#ncAm', { label: 'Rabbi Dov Klein' }); await p.click('#addClass button'); await p.waitForSelector('h2:has-text("Shiur Bet")');
 
   console.log('Import talmidim from a spreadsheet');
-  const csv = ['Student ID,Last Name,First Name,Class,Mother Name,Mother Phone,Father Name,Father Phone,Address,Allergies,Medications']
-    .concat(Array.from({ length: 30 }, (_, i) => `${2001 + i},Family${String.fromCharCode(65 + (i % 26))}${i},Talmid${i},${i < 27 ? 'Shiur Aleph' : 'Shiur Bet'},Mrs ${i},(555) 300-${1000 + i},Mr ${i},(555) 400-${1000 + i},${10 + i} Main St,${i === 3 ? 'Peanuts' : ''},${i === 3 ? 'EpiPen' : ''}`)).join('\n');
+  const csv = ['Student ID,Last Name,First Name,Class,Mother Name,Mother Phone,Father Name,Father Phone,Home Phone,Address,Allergies,Medications']
+    .concat(Array.from({ length: 30 }, (_, i) => `${2001 + i},Family${String.fromCharCode(65 + (i % 26))}${i},Talmid${i},${i < 27 ? 'Shiur Aleph' : 'Shiur Bet'},Mrs ${i},(555) 300-${1000 + i},Mr ${i},(555) 400-${1000 + i},(555) 500-${1000 + i},${10 + i} Main St,${i === 3 ? 'Peanuts' : ''},${i === 3 ? 'EpiPen' : ''}`)).join('\n');
   fs.writeFileSync(path.join(OUT, 'talmidim.csv'), csv);
   await p.goto(BASE + '/#import'); await p.setInputFiles('#impFile', path.join(OUT, 'talmidim.csv')); await p.waitForSelector('#impForm');
-  ok(await p.$eval('#map_0', s => s.value) === 'code' && await p.$eval('#map_4', s => s.value) === 'c1_name', 'columns matched automatically');
+  ok(await p.$eval('#map_0', s => s.value) === 'code' && await p.$eval('#map_4', s => s.value) === 'c1_name' && await p.$eval('#map_8', s => s.value) === 'home_phone', 'columns matched automatically (including Home Phone)');
   await p.click('#impForm button.btn:not(.sec)'); await p.waitForSelector('text=Imported: 30 added');
   ok(true, '30 talmidim imported');
 
   console.log('Medical info');
   await p.fill('#q', 'FamilyD3'); await p.click('.list .it:has-text("FamilyD3")');
   ok(await p.isVisible('.alert:has-text("Peanuts")'), 'medical alert shown');
-  await p.click('[data-stab=medical]'); await p.click('[data-act=editStudent]'); await p.fill('#sf_conditions', 'Asthma'); await p.click('#stuForm button.btn:not(.sec):not(.danger)');
+  ok(await p.isVisible('dd:has-text("(555) 500-1003")'), 'home phone imported and shown');
+  await p.click('[data-stab=medical]'); await p.click('[data-act=editStudent]'); await p.fill('#sf_conditions', 'Asthma'); await p.fill('#sf_home', '(555) 777-0000'); await p.click('#stuForm button.btn:not(.sec):not(.danger)');
   await p.waitForSelector('.alert:has-text("Asthma")'); ok(true, 'medical info edited');
+  await p.click('[data-stab=info]'); ok(await p.isVisible('dd:has-text("(555) 777-0000")'), 'home phone edited');
   await p.click('[data-stab=card]'); ok(await p.isVisible('.ecard:has-text("EMERGENCY CARD")'), 'emergency card');
 
   console.log('Print sheets');

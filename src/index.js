@@ -92,7 +92,7 @@ api.post('/password', async c => {
 });
 
 // ---------------------------------------------------------------- everything the app needs to start
-const studentCols = 'id, code, first, last, class_id, dob, address, contacts, allergies, meds, conditions, doctor, insurance, medical_notes, notes, photo, active';
+const studentCols = 'id, code, first, last, class_id, dob, address, home_phone, contacts, allergies, meds, conditions, doctor, insurance, medical_notes, notes, photo, active';
 api.get('/boot', async c => {
   const u = c.get('user'), sc = await scope(c);
   const s = await settings(c.env);
@@ -221,7 +221,7 @@ async function nextCode(env) {
 function studentFields(b) {
   const contacts = (Array.isArray(b.contacts) ? b.contacts : []).slice(0, 6).map(x => ({ name: str(x.name, 80), rel: str(x.rel, 30), phone: str(x.phone, 40), primary: !!x.primary })).filter(x => x.name || x.phone);
   const photo = typeof b.photo === 'string' && b.photo.startsWith('data:image/') && b.photo.length < 120000 ? b.photo : '';
-  return { first: str(b.first, 60), last: str(b.last, 60), class_id: int(b.class_id), dob: str(b.dob, 20), address: str(b.address, 200), contacts: JSON.stringify(contacts),
+  return { first: str(b.first, 60), last: str(b.last, 60), class_id: int(b.class_id), dob: str(b.dob, 20), address: str(b.address, 200), home_phone: str(b.home_phone, 40), contacts: JSON.stringify(contacts),
     allergies: str(b.allergies, 300), meds: str(b.meds, 300), conditions: str(b.conditions, 300), doctor: str(b.doctor, 200), insurance: str(b.insurance, 200),
     medical_notes: str(b.medical_notes, 1000), notes: str(b.notes, 1000), photo };
 }
