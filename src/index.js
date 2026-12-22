@@ -15,19 +15,32 @@ const int = v => (v === '' || v == null || isNaN(Number(v)) ? null : Math.trunc(
 const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
 const SESSIONS = ['AM', 'PM'];
 const CODES = ['H', 'A', 'L'];
+// A saved mark: H, A, L, or L with when he came in, e.g. "L:After Borchu"
+const validCode = code => typeof code === 'string' && (CODES.includes(code) || /^L:[^\n]{1,30}$/.test(code));
 const log = (env, who, action, detail = '') => run(env, 'INSERT INTO log (who, action, detail) VALUES (?,?,?)', who, action, String(detail).slice(0, 500));
 
 export const DEFAULT_SETTINGS = {
   school_name: 'Yeshiva',
-  am_sections: JSON.stringify(['Night Seder', 'Shachris', 'First Seder']),
+  am_sections: JSON.stringify(['Maariv', 'Night Seder', 'Shachris', 'First Seder']),
   pm_sections: JSON.stringify(['Mincha', 'Second Seder']),
   year: '',
   school_days: JSON.stringify([0, 1, 2, 3, 4, 5]), // Sunday..Friday
+  // Bubbles in each section's Late box on the sheet (up to 4). A section left out gets one plain L bubble.
+  late_options: JSON.stringify({
+    'Maariv': [],
+    'Night Seder': [],
+    'Shachris': ['After Borchu', 'After S"E'],
+    'First Seder': ['After 10', '10:30', 'After 11'],
+    'Mincha': [],
+    'Second Seder': ['5 min', '10 min', '15 min', '30+ min'],
+  }),
 };
 async function settings(env) {
   const s = { ...DEFAULT_SETTINGS, ...(await getSettings(env)) };
   delete s.jwt_secret;
-  for (const k of ['am_sections', 'pm_sections', 'school_days']) { try { s[k] = JSON.parse(s[k]); } catch { s[k] = JSON.parse(DEFAULT_SETTINGS[k]); } }
+  for (const k of ['am_sections', 'pm_sections', 'school_days', 'late_options']) { try { s[k] = JSON.parse(s[k]); } catch { s[k] = JSON.parse(DEFAULT_SETTINGS[k]); } }
+  // Sites set up before Maariv was added: if the morning list is still the old standard one, add Maariv.
+  if (JSON.stringify(s.am_sections) === JSON.stringify(['Night Seder', 'Shachris', 'First Seder'])) s.am_sections = ['Maariv', ...s.am_sections];
   if (!s.year) { const d = new Date(); const y = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; s.year = `${y}-${y + 1}`; }
   return s;
 }
@@ -121,6 +134,11 @@ api.post('/settings', onlyAdmin, async c => {
   const secs = v => JSON.stringify((Array.isArray(v) ? v : []).map(x => str(x, 40)).filter(Boolean).slice(0, 6));
   if (b.school_name != null) await setSetting(c.env, 'school_name', str(b.school_name, 100));
   if (b.year != null) await setSetting(c.env, 'year', str(b.year, 20));
+  if (b.late_options && typeof b.late_options === 'object') {
+    const lo = {};
+    for (const [k, v] of Object.entries(b.late_options).slice(0, 12)) lo[str(k, 40)] = (Array.isArray(v) ? v : []).map(x => str(x, 16)).filter(Boolean).slice(0, 4);
+    await setSetting(c.env, 'late_options', JSON.stringify(lo));
+  }
   for (const k of ['am_sections', 'pm_sections']) {
     if (b[k] == null) continue;
     const v = secs(b[k]);
@@ -333,7 +351,7 @@ async function saveMarks(env, who, cid, session, day, marks, source) {
     if (!/^\d+$/.test(sid) || typeof secs !== 'object') continue;
     cur[sid] = { ...(cur[sid] || {}) };
     for (const [sec, code] of Object.entries(secs)) {
-      if (CODES.includes(code)) cur[sid][String(sec).slice(0, 40)] = code;
+      if (validCode(code)) cur[sid][String(sec).slice(0, 40)] = code;
       else if (code === null) delete cur[sid][sec];
     }
   }
@@ -366,7 +384,7 @@ api.post('/sheets', async c => {
     if (!SESSIONS.includes(it.session) || !isDay(it.day) || !sc.sees(cid)) continue;
     const studs = await all(c.env, 'SELECT id, code, first, last FROM students WHERE class_id = ? AND active = 1 ORDER BY last COLLATE NOCASE, first COLLATE NOCASE', cid);
     const id = [...crypto.getRandomValues(new Uint8Array(5))].map(n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
-    const sections = it.session === 'AM' ? s.am_sections : s.pm_sections;
+    const sections = (it.session === 'AM' ? s.am_sections : s.pm_sections).map(name => ({ name, late: (s.late_options[name] || []).slice(0, 4) }));
     st.push(stmt(c.env, 'INSERT INTO sheets (id, class_id, session, day, student_ids, sections, created_by) VALUES (?,?,?,?,?,?,?)',
       id, cid, it.session, it.day, JSON.stringify(studs.map(x => x.id)), JSON.stringify(sections), c.get('user').username));
     out.push({ id, class_id: cid, session: it.session, day: it.day, sections, students: studs });
@@ -421,7 +439,7 @@ api.post('/reviews/:id', async c => {
   const r = await get(c.env, 'SELECT * FROM reviews WHERE id = ?', int(c.req.param('id')));
   if (!r) return bad(c, 'Already settled.', 404);
   if (!sc.can(r.class_id, r.session)) return bad(c, 'That is not your grade.', 403);
-  if (!CODES.includes(code)) return bad(c, 'Pick H, A or L.');
+  if (!validCode(code)) return bad(c, 'Pick Here, Absent or Late.');
   await saveMarks(c.env, c.get('user').username, r.class_id, r.session, r.day, { [r.student_id]: { [r.section]: code } }, 'scan');
   await run(c.env, 'DELETE FROM reviews WHERE id = ?', r.id);
   return c.json({ ok: true });

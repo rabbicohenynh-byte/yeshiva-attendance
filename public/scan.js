@@ -149,8 +149,8 @@
     if (xi < 0 || yi < 0 || xi >= gray.w || yi >= gray.h) return 255;
     return gray.g[yi * gray.w + xi];
   }
-  function darkness(loc, cx, cy) {
-    const { H, gray } = loc, R = L().R;
+  function darkness(loc, cx, cy, R) {
+    const { H, gray } = loc;
     let si = 0, ni = 0; const ring = [];
     for (let rr = 0; rr <= 0.6; rr += 0.15) for (let a = 0; a < 12; a++) {
       const t = a / 12 * 2 * Math.PI, [x, y] = H(cx + Math.cos(t) * rr * R, cy + Math.sin(t) * rr * R);
@@ -165,8 +165,8 @@
     const bg = Math.max(ring[Math.floor(ring.length * 0.7)], 1);
     return Math.max(0, (bg - si / ni) / bg);
   }
-  function crop(loc, row, sec, n) {
-    const s = L().sections(n)[sec], y0 = L().Y0 + row * L().ROW_H, k = 3;
+  function crop(loc, row, s) {
+    const y0 = L().Y0 + row * L().ROW_H, k = 3;
     const w = Math.round((s.x1 - s.x0) * k), h = Math.round(L().ROW_H * k);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
@@ -180,25 +180,26 @@
 
   // Step 2: read every bubble. sheet = {sections: [...], students: [...]} from the server.
   function read(loc, sheet) {
-    const n = sheet.sections.length, ROWS = L().ROWS;
+    const ROWS = L().ROWS, g = L().geom(sheet.sections), secs = sheet.sections;
     const studs = sheet.students.slice(loc.page * ROWS, (loc.page + 1) * ROWS);
-    const scores = studs.map((_, r) => sheet.sections.map((_, s) => [0, 1, 2].map(o => { const b = L().bubble(r, s, o, n); return darkness(loc, b.x, b.y); })));
+    const scores = studs.map((_, r) => g.list.map(s => s.xs.map(x => darkness(loc, x, L().rowY(r), g.R))));
     const flat = scores.flat(2).sort((a, b) => a - b);
     const base = flat.length ? flat[Math.floor(flat.length * 0.4)] : 0;  // most bubbles are empty
     const marks = {}, reviews = [], rows = [];
+    const show = code => (code.startsWith('L:') ? code.slice(2) : code);
     studs.forEach((st, r) => {
       const row = { student: st, sections: {} };
-      sheet.sections.forEach((sec, s) => {
-        const v = scores[r][s].map(x => x - base);
-        const filled = [0, 1, 2].filter(o => v[o] > FILLED), unsure = [0, 1, 2].filter(o => v[o] > EMPTY && v[o] <= FILLED);
+      secs.forEach((sec, s) => {
+        const name = L().nameOf(sec), codes = L().opts(sec), v = scores[r][s].map(x => x - base), all = codes.map((_, o) => o);
+        const filled = all.filter(o => v[o] > FILLED), unsure = all.filter(o => v[o] > EMPTY && v[o] <= FILLED);
         let code = null;
-        if (filled.length === 1 && !unsure.length) code = L().CODES[filled[0]];
+        if (filled.length === 1 && !unsure.length) code = codes[filled[0]];
         else if (!filled.length && !unsure.length) code = 'H';               // blank = here
-        if (code) { (marks[st.id] = marks[st.id] || {})[sec] = code; row.sections[sec] = code; }
+        if (code) { (marks[st.id] = marks[st.id] || {})[name] = code; row.sections[name] = code; }
         else {
-          const f = [...filled, ...unsure].map(o => L().CODES[o]).join('+');
-          reviews.push({ student_id: st.id, section: sec, filled: f, crop: crop(loc, r, s, n) });
-          row.sections[sec] = '?';
+          const f = [...filled, ...unsure].map(o => show(codes[o])).join(' + ');
+          reviews.push({ student_id: st.id, section: name, filled: f, crop: crop(loc, r, g.list[s]) });
+          row.sections[name] = '?';
         }
       });
       rows.push(row);

@@ -56,7 +56,14 @@ function schoolDays(a, b) { const out = []; for (let d = a; d <= b; d = addDays(
 function lastSchoolDay(d) { for (let i = 0; i < 10; i++) { if (isSchoolDay(d)) return d; d = addDays(d, -1); } return d; }
 const prevDay = d => lastSchoolDay(addDays(d, -1));
 const marksOf = (cid, sess, day) => ATT.get(`${cid}|${sess}|${day}`);
-const mark = (sid, cid, sess, day, sec) => marksOf(cid, sess, day)?.[sid]?.[sec];
+// A saved mark is H, A, L, or "L:<when he came in>" (e.g. "L:After Borchu"). mark() gives just the letter; full() the whole thing.
+const full = (sid, cid, sess, day, sec) => marksOf(cid, sess, day)?.[sid]?.[sec];
+const mark = (sid, cid, sess, day, sec) => full(sid, cid, sess, day, sec)?.[0];
+const when = v => (v && v.length > 2 ? v.slice(2) : '');                 // "After Borchu"
+const lateWord = v => (when(v) ? `late, ${when(v)}` : 'late');
+// the choices for one section: H, A and its late choices from Settings (or one plain L)
+const choicesOf = sec => ['H', 'A', ...(((D.settings.late_options || {})[sec] || []).length ? D.settings.late_options[sec].map(l => 'L:' + l) : ['L'])];
+const chip = c => (c.startsWith('L:') ? c.slice(2) : c);
 const taken = (cid, sess, day) => { const m = marksOf(cid, sess, day); return !!m && Object.keys(m).length > 0; };
 
 async function loadRange(a, b) {
@@ -137,7 +144,7 @@ function classLine(cid, sess, day) {
   const chunks = [];
   for (const sec of secsOf(sess)) {
     const a = [], l = [];
-    for (const st of roster(cid)) { const v = mark(st.id, cid, sess, day, sec); if (v === 'A') a.push(nm(st)); if (v === 'L') l.push(nm(st)); }
+    for (const st of roster(cid)) { const f = full(st.id, cid, sess, day, sec), v = f?.[0]; if (v === 'A') a.push(nm(st)); if (v === 'L') l.push(nm(st) + (when(f) ? ` (${when(f)})` : '')); }
     const parts = []; if (a.length) parts.push(`Absent (${a.length}): ${a.join(', ')}`); if (l.length) parts.push(`Late (${l.length}): ${l.join(', ')}`);
     if (parts.length) chunks.push(`${sec} - ${parts.join('; ')}`);
   }
@@ -228,7 +235,7 @@ R.enter = async () => {
   ${meta ? `<p class="small muted">Saved ${esc(meta.updated_at)} UTC by ${esc(meta.updated_by)} (${meta.source === 'scan' ? 'scanned sheet' : 'entered on screen'}).</p>` : ''}
   <form class="card" id="enterForm" data-key="${x.key}" data-day="${day}"><div class="tw"><table><thead><tr><th>#</th><th>Talmid</th>${secs.map(s => `<th class="sc">${esc(s)}</th>`).join('')}</tr></thead><tbody>
   ${roster(x.c.id).map((st, i) => `<tr><td class="muted">${i + 1}</td><td style="white-space:nowrap">${esc(st.last)}, ${esc(st.first)}${medAlert(st) ? ' ' + pill('A', 'medical') : ''}</td>
-  ${secs.map((sec, j) => `<td class="sc"><div class="seg" role="radiogroup" aria-label="${esc(sec)} for ${esc(nm(st))}">${CODES.map(c => `<label><input type="radio" name="m_${st.id}_${j}" value="${c}" ${m[st.id]?.[sec] === c ? 'checked' : ''}><span class="s-${c}" title="${LBL[c]}">${c}</span></label>`).join('')}</div></td>`).join('')}</tr>`).join('') || `<tr><td colspan="9" class="muted">No talmidim in this grade yet.</td></tr>`}
+  ${secs.map((sec, j) => `<td class="sc"><div class="seg" role="radiogroup" aria-label="${esc(sec)} for ${esc(nm(st))}">${choicesOf(sec).map(c => `<label><input type="radio" name="m_${st.id}_${j}" value="${esc(c)}" ${m[st.id]?.[sec] === c ? 'checked' : ''}><span class="s-${c[0]}${c.length > 2 ? ' wide' : ''}" title="${esc(c.length > 2 ? 'Late: ' + chip(c) : LBL[c])}">${esc(chip(c))}</span></label>`).join('')}</div></td>`).join('')}</tr>`).join('') || `<tr><td colspan="9" class="muted">No talmidim in this grade yet.</td></tr>`}
   </tbody></table></div><div class="acts" style="justify-content:flex-end;margin-top:12px"><span class="small muted">Rows left empty are not saved.</span><button class="btn" type="submit">Save attendance</button></div></form>`;
 };
 
@@ -303,7 +310,7 @@ async function scanFiles(files) {
       try { await api('/scan', { body: { sheet_id: sh.id, page: loc.page, marks: res.marks, reviews: res.reviews } }); }
       catch (e) { failed++; add(`<div class="alert">${esc(label)}: ${esc(e.message)}</div>`); continue; }
       const ab = [], lt = [];
-      for (const r of res.rows) for (const [sec, v] of Object.entries(r.sections)) { if (v === 'A') ab.push(`${nm(r.student)} (${sec})`); if (v === 'L') lt.push(`${nm(r.student)} (${sec})`); }
+      for (const r of res.rows) for (const [sec, v] of Object.entries(r.sections)) { if (v === 'A') ab.push(`${nm(r.student)} (${sec})`); if (v[0] === 'L') lt.push(`${nm(r.student)} (${sec}${when(v) ? ', ' + when(v) : ''})`); }
       saved++; toReview += res.reviews.length;
       for (const k of [...loaded]) if (sh.day.startsWith(k)) loaded.delete(k);
       add(`<div class="notice"><b>✓ ${esc(label)}</b> — ${res.rows.length} talmidim read${res.reviews.length ? `, <b>${res.reviews.length} to check in Review</b>` : ''}.
@@ -322,7 +329,7 @@ R.review = async () => {
   ${items.length ? `<div class="card tw"><table class="stack"><thead><tr><th>Talmid</th><th>Grade · section</th><th>What the sheet shows</th><th>Correct mark</th></tr></thead><tbody>
   ${items.map(r => { const st = ST(r.student_id); return `<tr><td><b>${esc(st ? nm(st) : 'Talmid #' + r.student_id)}</b><div class="small muted">${esc(fmt(r.day))}</div></td><td>${esc(C(r.class_id)?.name || '')} · ${SESS[r.session]}<br><b>${esc(r.section)}</b></td>
   <td>${r.crop ? `<img class="crop" src="${esc(r.crop)}" alt="Bubbles for ${esc(r.section)}">` : ''}<div class="small muted">Looks like: ${esc(r.filled || 'faint mark')}</div></td>
-  <td>${canEdit(r.class_id, r.session) ? `<div class="seg">${CODES.map(c => `<label><input type="radio" name="rv_${r.id}" value="${c}" data-review="${r.id}"><span class="s-${c}" title="${LBL[c]}">${c}</span></label>`).join('')}</div>` : '<span class="small muted">Rebbe or office</span>'}</td></tr>`; }).join('')}
+  <td>${canEdit(r.class_id, r.session) ? `<div class="seg">${choicesOf(r.section).map(c => `<label><input type="radio" name="rv_${r.id}" value="${esc(c)}" data-review="${r.id}"><span class="s-${c[0]}${c.length > 2 ? ' wide' : ''}" title="${esc(c.length > 2 ? 'Late: ' + chip(c) : LBL[c])}">${esc(chip(c))}</span></label>`).join('')}</div>` : '<span class="small muted">Rebbe or office</span>'}</td></tr>`; }).join('')}
   </tbody></table><p class="small muted">Each choice is saved as soon as you tap it.</p></div>` : '<div class="card muted">Nothing to review.</div>'}`;
 };
 
@@ -462,7 +469,7 @@ R.reports = async () => {
   const rows = roster(c.id).map(st => { const sm = counts(st, r.sess, days); return { st, sm, tot: totalOf(sm) }; });
   const tt = rows.reduce((a, x) => ({ H: a.H + x.tot.H, A: a.A + x.tot.A, L: a.L + x.tot.L }), { H: 0, A: 0, L: 0 });
   const secList = (r.sess ? [r.sess] : ['AM', 'PM']).flatMap(s => secsOf(s).map(sec => [s, sec]));
-  const cellFor = (st, d) => { const off = []; let any = false; for (const [s, sec] of secList) { const v = mark(st.id, c.id, s, d, sec); if (v) any = true; if (v && v !== 'H') off.push([v, sec]); } return !any ? '<span class="muted">·</span>' : off.length ? off.map(([v, sec]) => `<span class="pill p-${v}" title="${esc(sec)}: ${LBL[v]}">${v}</span>`).join('') : '<span style="color:var(--ok)" title="Here all day">✓</span>'; };
+  const cellFor = (st, d) => { const off = []; let any = false; for (const [s, sec] of secList) { const f = full(st.id, c.id, s, d, sec), v = f?.[0]; if (v) any = true; if (v && v !== 'H') off.push([v, sec, f]); } return !any ? '<span class="muted">·</span>' : off.length ? off.map(([v, sec, f]) => `<span class="pill p-${v}" title="${esc(sec)}: ${LBL[v]}${when(f) ? ' (' + esc(when(f)) + ')' : ''}">${v}</span>`).join('') : '<span style="color:var(--ok)" title="Here all day">✓</span>'; };
   return `<div class="row" style="align-items:center"><div><h1>Reports</h1></div><div class="f0 acts"><a class="btn" href="#printrep">Print reports</a><button class="btn sec" data-act="csv">Download spreadsheet</button></div></div>
   <div class="card row"><div><label for="repC">Grade</label>${sel('repC', cls.map(x => [x.id, `${x.name}${x.active ? '' : ' (' + x.year + ')'}`]), c.id)}</div>
   <div><label for="repSess">Session</label>${sel('repSess', [['', 'Morning and afternoon'], ['AM', 'Morning'], ['PM', 'Afternoon']], r.sess)}</div>
@@ -480,7 +487,7 @@ function reportCsv() {
   const secList = (r.sess ? [r.sess] : ['AM', 'PM']).flatMap(s => secsOf(s).map(sec => [s, sec]));
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [['ID', 'Last', 'First', 'Absent', 'Late', 'Attended %', ...days.flatMap(d => secList.map(([, sec]) => `${d} ${sec}`))].map(q).join(',')];
-  for (const st of roster(c.id)) { const tot = totalOf(counts(st, r.sess, days)); lines.push([st.code, st.last, st.first, tot.A, tot.L, pct(tot) ?? '', ...days.flatMap(d => secList.map(([s, sec]) => mark(st.id, c.id, s, d, sec) || ''))].map(q).join(',')); }
+  for (const st of roster(c.id)) { const tot = totalOf(counts(st, r.sess, days)); lines.push([st.code, st.last, st.first, tot.A, tot.L, pct(tot) ?? '', ...days.flatMap(d => secList.map(([s, sec]) => (full(st.id, c.id, s, d, sec) || '').replace(/^L:(.*)$/, 'L ($1)')))].map(q).join(',')); }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' })); a.download = `${c.name} ${rg[0]} to ${rg[1]}.csv`; a.click();
 }
 
@@ -510,9 +517,9 @@ async function buildReport() {
     if (p.kind !== 'daily') {
       const td = days.filter(d => taken(x.c.id, x.s, d));
       pages.push(`<div class="paper">${head(x, rangeText(rg))}<div class="m">${td.length} of ${days.length} school days recorded</div><table><thead><tr><th>Talmid</th>${secs.map(s => `<th style="text-align:center;border-left:1px solid #ddd" colspan="2">${esc(s)}<br><span style="font-weight:400">Absent · Late</span></th>`).join('')}<th>Attended</th><th>Dates absent / late</th></tr></thead><tbody>
-      ${ros.map(st => { const by = {}; let H = 0, A = 0, Lt = 0; const per = secs.map(sec => { let a = 0, l = 0; for (const d of td) { const v = mark(st.id, x.c.id, x.s, d, sec); if (v === 'H') H++; if (v === 'A') { A++; a++; (by[d] = by[d] || []).push(['A', sec]); } if (v === 'L') { Lt++; l++; (by[d] = by[d] || []).push(['L', sec]); } } return [a, l]; });
+      ${ros.map(st => { const by = {}; let H = 0, A = 0, Lt = 0; const per = secs.map(sec => { let a = 0, l = 0; for (const d of td) { const f = full(st.id, x.c.id, x.s, d, sec), v = f?.[0]; if (v === 'H') H++; if (v === 'A') { A++; a++; (by[d] = by[d] || []).push(['A', sec]); } if (v === 'L') { Lt++; l++; (by[d] = by[d] || []).push(['L', sec, f]); } } return [a, l]; });
         const pc = pct({ H, A, L: Lt });
-        const notes = Object.keys(by).sort().map(d => `<b>${esc(fmt(d, 'md'))}</b> ` + (secs.length > 1 && by[d].length === secs.length && by[d].every(y => y[0] === 'A') ? 'absent all day' : by[d].map(([v, sec]) => `${v === 'A' ? 'absent' : 'late'} ${esc(sec)}`).join(', '))).join('; ');
+        const notes = Object.keys(by).sort().map(d => `<b>${esc(fmt(d, 'md'))}</b> ` + (secs.length > 1 && by[d].length === secs.length && by[d].every(y => y[0] === 'A') ? 'absent all day' : by[d].map(([v, sec, f]) => v === 'A' ? `absent ${esc(sec)}` : `late ${esc(sec)}${when(f) ? ' (' + esc(when(f)) + ')' : ''}`).join(', '))).join('; ');
         return `<tr><td style="white-space:nowrap">${esc(st.last)}, ${esc(st.first)}</td>${per.map(([a, l]) => `<td style="text-align:center;border-left:1px solid #ddd">${a || ''}</td><td style="text-align:center">${l || ''}</td>`).join('')}<td class="${pc !== null && pc < 90 ? 'lo' : ''}">${pc ?? '—'}${pc !== null ? '%' : ''}</td><td style="font-size:11px">${notes}</td></tr>`; }).join('')}
       </tbody></table>${days.length > td.length ? `<div class="m" style="margin-top:8px">Not turned in: ${days.filter(d => !td.includes(d)).map(d => esc(fmt(d))).join(', ')}</div>` : ''}<div class="foot"><span>${esc(D.settings.school_name)} · attendance report · ${esc(rangeText(rg))}</span><span>Attended = Here or Late · red = below 90%</span></div></div>`);
     }
@@ -520,7 +527,7 @@ async function buildReport() {
       if (!taken(x.c.id, x.s, d)) { pages.push(`<div class="paper">${head(x, fmt(d, 'long'))}<p><b>Attendance was not turned in for this session.</b></p></div>`); continue; }
       const cnt = Object.fromEntries(secs.map(s => [s, { H: 0, A: 0, L: 0 }]));
       pages.push(`<div class="paper">${head(x, fmt(d, 'long'))}<table><thead><tr><th>#</th><th>Talmid</th><th>ID</th>${secs.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>
-      ${ros.map((st, i) => `<tr><td>${i + 1}</td><td>${esc(st.last)}, ${esc(st.first)}</td><td>${esc(st.code)}</td>${secs.map(sec => { const v = mark(st.id, x.c.id, x.s, d, sec); if (v) cnt[sec][v]++; return `<td class="${v === 'A' ? 'ab' : v === 'L' ? 'lt' : ''}">${v ? LBL[v] : '—'}</td>`; }).join('')}</tr>`).join('')}
+      ${ros.map((st, i) => `<tr><td>${i + 1}</td><td>${esc(st.last)}, ${esc(st.first)}</td><td>${esc(st.code)}</td>${secs.map(sec => { const f = full(st.id, x.c.id, x.s, d, sec), v = f?.[0]; if (v) cnt[sec][v]++; return `<td class="${v === 'A' ? 'ab' : v === 'L' ? 'lt' : ''}">${v ? LBL[v] + (when(f) ? ' · ' + esc(when(f)) : '') : '—'}</td>`; }).join('')}</tr>`).join('')}
       <tr><td></td><td><b>Totals</b></td><td></td>${secs.map(s => `<td style="font-size:11px;font-weight:700">${cnt[s].H} here · ${cnt[s].A} absent · ${cnt[s].L} late</td>`).join('')}</tr></tbody></table><div class="foot"><span>${esc(D.settings.school_name)} · daily attendance</span><span>${esc(tn(T(x.t)))}</span></div></div>`);
     }
   }
@@ -559,7 +566,9 @@ R.settings = async () => {
   return `<h1>Settings</h1><form class="card" id="setForm"><div class="row"><div><label for="st_name">Yeshiva name (printed on sheets)</label><input id="st_name" value="${esc(s.school_name)}"></div><div><label for="st_year">School year</label><input id="st_year" value="${esc(s.year)}"></div></div>
   <div class="row"><div><label for="st_am">Morning sections (one per line, up to 6)</label><textarea id="st_am" rows="4">${esc(s.am_sections.join('\n'))}</textarea></div><div><label for="st_pm">Afternoon sections</label><textarea id="st_pm" rows="4">${esc(s.pm_sections.join('\n'))}</textarea></div></div>
   <label>School days</label><div>${days.map((d, i) => `<label class="in"><input type="checkbox" class="sday" value="${i}" ${s.school_days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
-  <p class="small muted">Changing section names affects new sheets. Attendance already taken keeps the old names.</p><div class="acts"><button class="btn">Save settings</button></div></form>
+  <h3>Late choices</h3><p class="small muted">The bubbles in each section's Late box on the sheet, up to 4, separated by commas (for example: After Borchu, After S"E). Leave empty for one plain L bubble.</p>
+  ${[...s.am_sections, ...s.pm_sections].map((sec, i) => `<div class="row" style="align-items:center"><div class="f0" style="width:9em"><b>${esc(sec)}</b></div><div><input id="st_late${i}" data-sec="${esc(sec)}" class="lateIn" value="${esc(((s.late_options || {})[sec] || []).join(', '))}" aria-label="Late choices for ${esc(sec)}"></div></div>`).join('')}
+  <p class="small muted">Changing section names or late choices affects new sheets. Attendance already taken keeps what it was.</p><div class="acts"><button class="btn">Save settings</button></div></form>
   <div class="card"><h2>Backup</h2><p>Download everything (talmidim, grades, rebbeim, attendance) as one file. Keep a copy now and then.</p><a class="btn sec" href="/api/backup">Download backup</a></div>
   <div class="card" style="border-color:var(--bad)"><h2>Delete all talmidim</h2><p>Erases every talmid with their contacts, medical information and pictures. Grades, rebbeim and logins stay. <b>This can't be undone</b>, so download a backup first.</p>
   <label class="in"><input type="checkbox" id="delAtt"> Also erase all attendance already taken (and printed-sheet records)</label>
@@ -629,7 +638,7 @@ document.addEventListener('submit', async e => {
     }
     if (f.id === 'setForm') {
       const lines = id => v(id).split('\n').map(x => x.trim()).filter(Boolean);
-      D.settings = await api('/settings', { body: { school_name: v('st_name'), year: v('st_year'), am_sections: lines('st_am'), pm_sections: lines('st_pm'), school_days: [...f.querySelectorAll('.sday:checked')].map(x => Number(x.value)) } });
+      D.settings = await api('/settings', { body: { school_name: v('st_name'), year: v('st_year'), am_sections: lines('st_am'), pm_sections: lines('st_pm'), late_options: Object.fromEntries([...f.querySelectorAll('.lateIn')].map(x => [x.dataset.sec, x.value.split(',').map(y => y.trim()).filter(Boolean).slice(0, 4)])), school_days: [...f.querySelectorAll('.sday:checked')].map(x => Number(x.value)) } });
       toast('Settings saved.'); await refresh(); return;
     }
   } catch (err) {

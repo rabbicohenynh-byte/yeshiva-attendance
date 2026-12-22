@@ -76,12 +76,13 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
   await shot('sheets');
   // turn the first two pages (Shiur Aleph morning, 27 talmidim) into filled-in images
   const imgs = await p.evaluate(async () => {
+    const st = (await fetch('/api/boot').then(r => r.json())).settings, secs = SheetLayout.withLate(st.am_sections, st.late_options), g = SheetLayout.geom(secs);
     const svgs = [...document.querySelectorAll('#sheetPages svg')].filter(s => s.textContent.includes('9th Grade') && s.textContent.includes('Morning session')).slice(0, 2), out = [];
     for (const [pi, svg] of svgs.entries()) {
       const k = 200 / 72, img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML); await img.decode();
       const c = document.createElement('canvas'); c.width = 612 * k; c.height = 792 * k; const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
-      const fill = (row, sec, opt) => { const bb = SheetLayout.bubble(row, sec, opt, 3); x.fillStyle = '#333'; x.beginPath(); x.arc(bb.x * k, bb.y * k, SheetLayout.R * 0.75 * k, 0, 7); x.fill(); };
-      if (pi === 0) { fill(0, 0, 1); fill(1, 1, 2); fill(2, 2, 1); fill(4, 1, 0); fill(4, 1, 1); } else { fill(0, 0, 1); }
+      const fill = (row, sec, opt) => { const bb = SheetLayout.bubble(row, sec, opt, secs); x.fillStyle = '#333'; x.beginPath(); x.arc(bb.x * k, bb.y * k, g.R * 0.75 * k, 0, 7); x.fill(); };
+      if (pi === 0) { fill(0, 0, 1); fill(1, 2, 2); fill(2, 2, 1); fill(4, 1, 0); fill(4, 1, 1); } else { fill(0, 0, 1); }
       out.push(c.toDataURL('image/jpeg', 0.85));
     }
     return out;
@@ -95,6 +96,7 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
   await p.waitForSelector('#scanOut h2:has-text("Done")', { timeout: 60000 });
   const done = await p.textContent('#scanOut h2'); ok(/2 of 2/.test(done), done);
   ok(await p.isVisible('text=1 to check in Review'), 'double mark sent to Review');
+  ok(await p.isVisible('.notice:has-text("Shachris, After Borchu")'), 'late "After Borchu" read from the sheet');
   await shot('scan');
 
   console.log('Review');
@@ -119,7 +121,8 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
   const photo = await p.evaluate(async () => {
     const svg = document.querySelector('#sheetPages svg'), k = 2, img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML); await img.decode();
     const c = document.createElement('canvas'); c.width = 612 * k; c.height = 792 * k; const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
-    const bb = SheetLayout.bubble(1, 1, 1, 2); x.fillStyle = '#222'; x.beginPath(); x.arc(bb.x * k, bb.y * k, 6 * k, 0, 7); x.fill();
+    const st = (await fetch('/api/boot').then(r => r.json())).settings, secs = SheetLayout.withLate(st.pm_sections, st.late_options);
+    const bb = SheetLayout.bubble(1, 1, 1, secs); x.fillStyle = '#222'; x.beginPath(); x.arc(bb.x * k, bb.y * k, 6 * k, 0, 7); x.fill();
     return c.toDataURL('image/png');
   });
   fs.writeFileSync(path.join(OUT, 'flat.png'), Buffer.from(photo.split(',')[1], 'base64'));

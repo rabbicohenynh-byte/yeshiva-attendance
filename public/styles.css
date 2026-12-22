@@ -55,6 +55,7 @@ label.in{display:inline-flex;gap:6px;align-items:center;color:var(--ink);font-si
 .seg label{position:relative;margin:0;display:block}
 .seg input{position:absolute;opacity:0;width:1px;height:1px}
 .seg span{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid var(--fieldline);border-radius:7px;font-weight:700;cursor:pointer;background:var(--card);color:var(--ink)}
+.seg span.wide{width:auto;min-width:36px;padding:0 7px;font-size:12px;white-space:nowrap}
 .seg input:checked+.s-H{background:var(--ok);border-color:var(--ok);color:#fff}
 .seg input:checked+.s-A{background:var(--bad);border-color:var(--bad);color:#fff}
 .seg input:checked+.s-L{background:var(--warn);border-color:var(--warn);color:#fff}

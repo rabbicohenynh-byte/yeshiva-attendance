@@ -5,7 +5,13 @@ An attendance website for the yeshiva. It runs on Cloudflare's free plan at **ht
 - **Grades and talmidim:** the yeshiva has one class per grade, so everything is organized by grade. Import talmidim from another program (Excel/CSV) and move talmidim between grades. At the start of a new school year, one button moves everyone up a grade, and the top grade graduates.
 - **Talmid information:** parents' phones, address, picture and medical information (allergies, medications, conditions, doctor, insurance, emergency instructions). There is also a printable emergency card.
 - **Rebbeim:** each grade has a morning rebbe and an afternoon rebbe. Each rebbe gets his own login and sees only his own grades.
-- **Sections:** the morning is marked for Night Seder, Shachris and First Seder; the afternoon for Mincha and Second Seder. Each is marked Here, Absent or Late. The section names can be changed in Settings.
+- **Sections:** the morning is marked for Maariv, Night Seder, Shachris and First Seder; the afternoon for Mincha and Second Seder. Each is marked Here, Absent or Late. Late has its own choices per section, which print as bubbles in a Late box on the sheet:
+  - Shachris: After Borchu · After S"E
+  - First Seder: After 10 · 10:30 · After 11
+  - Second Seder: 5 · 10 · 15 · 30+ minutes
+  - Maariv, Night Seder, Mincha: one plain Late bubble
+
+  Section names and late choices can be changed in Settings.
 - **Bubble sheets:** print sheets for all grades, for one rebbe, or a single replacement for a lost sheet. Each sheet has a code, so the scanner knows the grade and day.
 - **Scanning:** scan the filled-in sheets in bulk on the copier (one PDF with many pages) or take pictures with a phone or iPad. Unclear marks go to **Review**, which shows a picture of the marks.
 - **Today page:** shows each rebbe who was absent or late in the previous rebbe's session.
@@ -91,7 +97,7 @@ A website can't run the copier directly, so the copier saves a PDF and you uploa
 - Lay the sheet flat with all four black corner squares in the picture. A sheet that is sideways or upside down is fine.
 
 **Marking the sheets**
-- Fill in **A** (absent) or **L** (late) with a pencil or dark pen.
+- Fill in **A** (absent), or the bubble in the **Late** box for when he came in, with a pencil or dark pen.
 - Leave the section blank if the talmid was here.
 - If two bubbles are filled, or a mark is very light, it goes to **Review** so someone can choose the right one.
 
