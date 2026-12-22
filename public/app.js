@@ -44,6 +44,8 @@ const secsOf = sess => (sess === 'AM' ? D.settings.am_sections : D.settings.pm_s
 const teacherOf = (c, sess) => (sess === 'AM' ? c.am_teacher_id : c.pm_teacher_id);
 // "class sessions": one per class and AM/PM
 const allSessions = () => activeClasses().flatMap(c => ['AM', 'PM'].map(s => ({ c, s, key: `${c.id}|${s}`, t: teacherOf(c, s) })));
+// grade order (activeClasses comes sorted by grade), morning before afternoon
+const gradeOrder = (a, b) => D.classes.indexOf(a.c) - D.classes.indexOf(b.c) || a.s.localeCompare(b.s);
 const mySessions = () => (isStaff() ? allSessions() : allSessions().filter(x => x.t === me().teacher_id));
 const canEdit = (cid, sess) => isStaff() || teacherOf(C(cid) || {}, sess) === me().teacher_id;
 const medAlert = s => s.allergies || s.meds || s.conditions;
@@ -95,13 +97,13 @@ function showPassword(forced) {
 }
 
 // ================================================================ navigation
-const VIEWS = [['today', 'Today'], ['enter', 'Take attendance'], ['scan', 'Scan'], ['review', 'Review'], ['print', 'Print sheets'], ['classes', 'Classes'],
+const VIEWS = [['today', 'Today'], ['enter', 'Take attendance'], ['scan', 'Scan'], ['review', 'Review'], ['print', 'Print sheets'], ['classes', 'Grades'],
   ['students', 'Talmidim'], ['rebbeim', 'Rebbeim', 'staff'], ['reports', 'Reports'], ['import', 'Import', 'staff'], ['settings', 'Settings', 'admin']];
 const allowed = v => { const x = VIEWS.find(w => w[0] === v); return v === 'printrep' || v === 'password' || (x && (!x[2] || (x[2] === 'staff' ? isStaff() : isAdmin()))); };
 function chrome() {
   $('#top').hidden = false;
   const cur = S.view === 'printrep' ? 'reports' : S.view;
-  $('#nav').innerHTML = VIEWS.filter(v => allowed(v[0])).map(([id, l]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${!isStaff() && id === 'classes' ? 'My classes' : l}${id === 'review' && D.reviews ? `<span class="badge">${D.reviews}</span>` : ''}</a>`).join('');
+  $('#nav').innerHTML = VIEWS.filter(v => allowed(v[0])).map(([id, l]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${!isStaff() && id === 'classes' ? 'My grades' : l}${id === 'review' && D.reviews ? `<span class="badge">${D.reviews}</span>` : ''}</a>`).join('');
   $('#meBtn').textContent = me().role === 'rebbe' && T(me().teacher_id) ? tn(T(me().teacher_id)) : me().name;
 }
 async function go(view, opts = {}) {
@@ -192,8 +194,8 @@ R.today = async () => {
   const pd = prevDay(day);
   const ho = list.map(x => x.s === 'PM' ? { x, when: 'This morning', line: classLine(x.c.id, 'AM', day) } : { x, when: `${fmt(pd)} afternoon`, line: classLine(x.c.id, 'PM', pd) });
   if (!activeClasses().length) return `<h1>Welcome</h1><div class="card"><h2>Getting started</h2><ol>
-    <li>${isStaff() ? '<a href="#rebbeim">Add your rebbeim</a> and give each one a login.' : 'Ask the office to add your classes.'}</li>
-    <li>${isStaff() ? '<a href="#classes">Add your classes</a> (or bring in a list on <a href="#import">Import</a>) and pick each class\'s morning and afternoon rebbe.' : ''}</li>
+    <li>${isStaff() ? '<a href="#rebbeim">Add your rebbeim</a> and give each one a login.' : 'Ask the office to add your grades.'}</li>
+    <li>${isStaff() ? '<a href="#classes">Add your grades</a> (or bring in a list on <a href="#import">Import</a>) and pick each grade\'s morning and afternoon rebbe.' : ''}</li>
     <li>${isStaff() ? 'Add talmidim on <a href="#students">Talmidim</a> or <a href="#import">Import</a>.' : ''}</li>
     <li>Print sheets, or take attendance on screen.</li></ol></div>`;
   return `<div class="row"><div><h1>${day === todayIso() ? 'Today' : esc(fmt(day))}</h1><p class="sub">${esc(fmt(day, 'long'))}</p></div><div class="f0">${dayInput('dayPick', day)}</div></div>
@@ -203,29 +205,29 @@ R.today = async () => {
     <div class="card"><div class="muted small">Absent from a section</div><div class="stat" style="color:var(--bad)">${absent.length}</div></div>
     <div class="card"><div class="muted small">Waiting in Review</div><div class="stat">${D.reviews}</div></div>
   </div>
-  ${list.length ? `<div class="card"><h2>Before your session, from the previous rebbe</h2><div class="tw"><table class="stack"><thead><tr><th>Class</th><th>From</th><th>What was marked</th></tr></thead><tbody>
+  ${list.length ? `<div class="card"><h2>Before your session, from the previous rebbe</h2><div class="tw"><table class="stack"><thead><tr><th>Grade</th><th>From</th><th>What was marked</th></tr></thead><tbody>
   ${ho.map(r => `<tr><td style="white-space:nowrap"><b>${esc(r.x.c.name)}</b> <span class="small muted">${SESS[r.x.s]}</span></td><td class="small muted">${esc(r.when)}</td><td>${esc(r.line)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
   <div class="grid g2">
-  <div class="card"><h2>Sessions</h2>${list.length ? `<div class="tw"><table class="stack"><thead><tr><th>Class</th><th>Rebbe</th><th>Status</th><th></th></tr></thead><tbody>
+  <div class="card"><h2>Sessions</h2>${list.length ? `<div class="tw"><table class="stack"><thead><tr><th>Grade</th><th>Rebbe</th><th>Status</th><th></th></tr></thead><tbody>
   ${list.map(x => `<tr><td><b>${esc(x.c.name)}</b><div class="small muted">${SESS[x.s]}</div></td><td>${esc(tn(T(x.t)))}</td><td>${taken(x.c.id, x.s, day) ? secsOf(x.s).map(sec => { let a = 0, l = 0; for (const st of roster(x.c.id)) { const v = mark(st.id, x.c.id, x.s, day, sec); if (v === 'A') a++; if (v === 'L') l++; } return `<div class="small">${esc(sec)}: ${a ? pill('A', a + ' absent') : ''}${l ? pill('L', l + ' late') : ''}${!a && !l ? pill('H', 'all here') : ''}</div>`; }).join('') : pill(null, 'Not turned in')}</td>
-  <td>${canEdit(x.c.id, x.s) ? `<button class="btn sm sec" data-enter="${x.key}">Enter</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No classes are assigned to you yet.</p>'}</div>
+  <td>${canEdit(x.c.id, x.s) ? `<button class="btn sm sec" data-enter="${x.key}">Enter</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No grades are assigned to you yet.</p>'}</div>
   <div class="card"><h2>Absent</h2>${absent.length ? `<div class="tw"><table class="stack"><thead><tr><th>Talmid</th><th>Missed</th><th>Parent</th></tr></thead><tbody>
   ${absent.map(a => { const p = a.s.contacts.find(c => c.primary) || a.s.contacts[0]; return `<tr><td><button class="btn link" data-student="${a.s.id}">${esc(nm(a.s))}</button>${medAlert(a.s) ? ' ' + pill('A', 'medical') : ''}<div class="small muted">${esc(C(a.s.class_id)?.name || '')}</div></td><td>${a.secs.map(x => pill('A', x)).join('')}</td><td class="small">${p ? `${esc(p.name)}<br><a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}${a.s.home_phone ? `${p ? '<br>' : ''}Home: <a href="tel:${esc(a.s.home_phone)}">${esc(a.s.home_phone)}</a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Nobody marked absent.</p>'}</div></div>`;
 };
 
 R.enter = async () => {
   const list = mySessions().filter(x => canEdit(x.c.id, x.s));
-  if (!list.length) return '<h1>Take attendance</h1><p class="muted">No classes are assigned to you.</p>';
+  if (!list.length) return '<h1>Take attendance</h1><p class="muted">No grades are assigned to you.</p>';
   if (!list.some(x => x.key === ui.enter)) ui.enter = list[0].key;
   const x = list.find(y => y.key === ui.enter), secs = secsOf(x.s), day = S.day;
   await loadRange(day, day);
   const m = marksOf(x.c.id, x.s, day) || {}, meta = META.get(`${x.key}|${day}`);
   return `<h1>Take attendance</h1><p class="sub">H = Here · A = Absent · L = Late.</p>
-  <div class="card row"><div><label for="enterSel">Class</label>${sel('enterSel', sessOpts(list), x.key)}</div><div><label for="dayEnter">Day</label>${dayInput('dayEnter', day)}</div><div class="f0"><button class="btn sec" id="allHere" type="button">Everyone Here</button></div></div>
+  <div class="card row"><div><label for="enterSel">Grade</label>${sel('enterSel', sessOpts(list), x.key)}</div><div><label for="dayEnter">Day</label>${dayInput('dayEnter', day)}</div><div class="f0"><button class="btn sec" id="allHere" type="button">Everyone Here</button></div></div>
   ${meta ? `<p class="small muted">Saved ${esc(meta.updated_at)} UTC by ${esc(meta.updated_by)} (${meta.source === 'scan' ? 'scanned sheet' : 'entered on screen'}).</p>` : ''}
   <form class="card" id="enterForm" data-key="${x.key}" data-day="${day}"><div class="tw"><table><thead><tr><th>#</th><th>Talmid</th>${secs.map(s => `<th class="sc">${esc(s)}</th>`).join('')}</tr></thead><tbody>
   ${roster(x.c.id).map((st, i) => `<tr><td class="muted">${i + 1}</td><td style="white-space:nowrap">${esc(st.last)}, ${esc(st.first)}${medAlert(st) ? ' ' + pill('A', 'medical') : ''}</td>
-  ${secs.map((sec, j) => `<td class="sc"><div class="seg" role="radiogroup" aria-label="${esc(sec)} for ${esc(nm(st))}">${CODES.map(c => `<label><input type="radio" name="m_${st.id}_${j}" value="${c}" ${m[st.id]?.[sec] === c ? 'checked' : ''}><span class="s-${c}" title="${LBL[c]}">${c}</span></label>`).join('')}</div></td>`).join('')}</tr>`).join('') || `<tr><td colspan="9" class="muted">No talmidim in this class yet.</td></tr>`}
+  ${secs.map((sec, j) => `<td class="sc"><div class="seg" role="radiogroup" aria-label="${esc(sec)} for ${esc(nm(st))}">${CODES.map(c => `<label><input type="radio" name="m_${st.id}_${j}" value="${c}" ${m[st.id]?.[sec] === c ? 'checked' : ''}><span class="s-${c}" title="${LBL[c]}">${c}</span></label>`).join('')}</div></td>`).join('')}</tr>`).join('') || `<tr><td colspan="9" class="muted">No talmidim in this grade yet.</td></tr>`}
   </tbody></table></div><div class="acts" style="justify-content:flex-end;margin-top:12px"><span class="small muted">Rows left empty are not saved.</span><button class="btn" type="submit">Save attendance</button></div></form>`;
 };
 
@@ -242,11 +244,11 @@ R.print = async () => {
   const tids = [...new Set(list.map(x => x.t).filter(Boolean))];
   if (p.who === 'teacher' && !tids.includes(Number(p.tid))) p.tid = tids[0];
   if (p.who === 'one' && !list.some(x => x.key === p.key)) p.key = list[0]?.key;
-  return `<h1>Print sheets</h1><p class="sub">Every class's sheets at once, one rebbe's, or a single replacement for a lost one. Each sheet has a code, so the scanner knows which class and day it is.</p>
+  return `<h1>Print sheets</h1><p class="sub">Every grade's sheets at once, one rebbe's, or a single replacement for a lost one. Each sheet has a code, so the scanner knows which grade and day it is.</p>
   <div class="card"><div class="row">
-    <div><label for="psWho">Which sheets</label>${sel('psWho', isStaff() ? [['all', 'All classes'], ['teacher', "One rebbe's classes"], ['one', 'One sheet (lost or spoiled)']] : [['mine', 'All my classes'], ['one', 'One sheet']], p.who)}</div>
+    <div><label for="psWho">Which sheets</label>${sel('psWho', isStaff() ? [['all', 'All grades'], ['teacher', "One rebbe's grades"], ['one', 'One sheet (lost or spoiled)']] : [['mine', 'All my grades'], ['one', 'One sheet']], p.who)}</div>
     ${p.who === 'teacher' ? `<div><label for="psT">Rebbe</label>${sel('psT', tids.map(id => [id, tn(T(id))]), p.tid)}</div>` : ''}
-    ${p.who === 'one' ? `<div><label for="psKey">Class</label>${sel('psKey', sessOpts(list), p.key)}</div>` : `<div><label for="psSess">Session</label>${sel('psSess', [['', 'Morning and afternoon'], ['AM', 'Morning only'], ['PM', 'Afternoon only']], p.sess)}</div>`}
+    ${p.who === 'one' ? `<div><label for="psKey">Grade</label>${sel('psKey', sessOpts(list), p.key)}</div>` : `<div><label for="psSess">Session</label>${sel('psSess', [['', 'Morning and afternoon'], ['AM', 'Morning only'], ['PM', 'Afternoon only']], p.sess)}</div>`}
     <div><label for="psDay">First day</label>${dayInput('psDay', p.day)}</div>
     <div><label for="psDays">How many school days</label>${sel('psDays', [[1, '1 day'], [2, '2 days'], [3, '3 days'], [5, '5 days'], [6, 'A week (6 days)']], p.days)}</div>
     <div class="f0"><button class="btn" id="psGo" type="button">Make sheets</button></div></div>
@@ -258,7 +260,7 @@ function pickSheets() {
   let pick = p.who === 'one' ? list.filter(x => x.key === p.key) : p.who === 'teacher' ? list.filter(x => x.t === Number(p.tid)) : list;
   if (p.who !== 'one' && p.sess) pick = pick.filter(x => x.s === p.sess);
   const days = []; for (let d = p.day; days.length < Number(p.days); d = addDays(d, 1)) if (isSchoolDay(d)) days.push(d);
-  pick.sort((a, b) => (T(a.t)?.last || '~').localeCompare(T(b.t)?.last || '~') || a.c.name.localeCompare(b.c.name) || a.s.localeCompare(b.s));
+  pick.sort(gradeOrder);
   return days.flatMap(day => pick.map(x => ({ class_id: x.c.id, session: x.s, day })));
 }
 
@@ -271,7 +273,7 @@ R.scan = async () => `<h1>Scan sheets</h1>
     <label class="btn sec" style="margin:0">Use camera<input type="file" id="scanCam" accept="image/*" capture="environment" hidden></label></div></div>
     <p class="small muted">For a photo: lay the sheet flat on a dark table, all four black corner squares in the picture, no shadows across it.</p></div>
   <div class="card"><h2>Scanning a stack on the copier</h2><ol class="small" style="padding-left:18px;margin:0">
-    <li>Put the whole stack in the copier's document feeder (any order, any class).</li><li>Choose <b>Scan to PDF</b> (or Scan to email / USB / folder), black and white or gray, <b>200–300 dpi</b>.</li>
+    <li>Put the whole stack in the copier's document feeder (any order, any grade).</li><li>Choose <b>Scan to PDF</b> (or Scan to email / USB / folder), black and white or gray, <b>200–300 dpi</b>.</li>
     <li>Open the PDF here with <b>Choose files</b>. Each page is read on its own.</li></ol>
     <p class="small muted">A website can't run the copier directly, so the copier saves the PDF and you upload it here.</p></div></div>
   <div id="scanOut"></div>`;
@@ -296,7 +298,7 @@ async function scanFiles(files) {
       const res = SheetScanner.read(loc, sh);
       const c = C(sh.class_id);
       const label = `${c?.name || 'Class'} · ${SESS[sh.session]} · ${fmt(sh.day)}${SheetLayout.pages(sh.students.length) > 1 ? ` · page ${loc.page + 1}` : ''}`;
-      if (!sh.can_save) { failed++; add(`<div class="alert">${esc(label)}: this is not your class, so it wasn't saved.</div>`); continue; }
+      if (!sh.can_save) { failed++; add(`<div class="alert">${esc(label)}: this is not your grade, so it wasn't saved.</div>`); continue; }
       try { await api('/scan', { body: { sheet_id: sh.id, page: loc.page, marks: res.marks, reviews: res.reviews } }); }
       catch (e) { failed++; add(`<div class="alert">${esc(label)}: ${esc(e.message)}</div>`); continue; }
       const ab = [], lt = [];
@@ -316,36 +318,38 @@ R.review = async () => {
   const items = await api('/reviews');
   if (D.reviews !== items.length) { D.reviews = items.length; chrome(); }
   return `<h1>Review</h1><p class="sub">Bubbles the scanner wasn't sure about: two filled in one section, or a faint mark. Look at the picture and pick the right one.</p>
-  ${items.length ? `<div class="card tw"><table class="stack"><thead><tr><th>Talmid</th><th>Class · section</th><th>What the sheet shows</th><th>Correct mark</th></tr></thead><tbody>
+  ${items.length ? `<div class="card tw"><table class="stack"><thead><tr><th>Talmid</th><th>Grade · section</th><th>What the sheet shows</th><th>Correct mark</th></tr></thead><tbody>
   ${items.map(r => { const st = ST(r.student_id); return `<tr><td><b>${esc(st ? nm(st) : 'Talmid #' + r.student_id)}</b><div class="small muted">${esc(fmt(r.day))}</div></td><td>${esc(C(r.class_id)?.name || '')} · ${SESS[r.session]}<br><b>${esc(r.section)}</b></td>
   <td>${r.crop ? `<img class="crop" src="${esc(r.crop)}" alt="Bubbles for ${esc(r.section)}">` : ''}<div class="small muted">Looks like: ${esc(r.filled || 'faint mark')}</div></td>
   <td>${canEdit(r.class_id, r.session) ? `<div class="seg">${CODES.map(c => `<label><input type="radio" name="rv_${r.id}" value="${c}" data-review="${r.id}"><span class="s-${c}" title="${LBL[c]}">${c}</span></label>`).join('')}</div>` : '<span class="small muted">Rebbe or office</span>'}</td></tr>`; }).join('')}
   </tbody></table><p class="small muted">Each choice is saved as soon as you tap it.</p></div>` : '<div class="card muted">Nothing to review.</div>'}`;
 };
 
-// ---------------------------------------------------------------- classes
+// ---------------------------------------------------------------- grades (one class per grade)
 R.classes = async () => {
   const cls = activeClasses(), old = D.classes.filter(c => !c.active);
   const tOpts = [[0, '— none —'], ...D.teachers.filter(t => t.active).map(t => [t.id, tn(t)])];
-  return `<div class="row" style="align-items:center"><div><h1>${isStaff() ? 'Classes' : 'My classes'}</h1><p class="sub">${isStaff() ? `${esc(D.settings.year)} · each class has a morning and an afternoon rebbe.` : 'Rosters are managed by the office.'}</p></div></div>
-  ${isStaff() ? `<form class="card row" id="addClass"><div><label for="ncName">New class</label><input id="ncName" required placeholder="e.g. Shiur Aleph"></div><div><label for="ncGrade">Grade</label><input id="ncGrade"></div><div><label for="ncRoom">Room</label><input id="ncRoom"></div>
-  <div><label for="ncAm">Morning rebbe</label>${sel('ncAm', tOpts, 0)}</div><div><label for="ncPm">Afternoon rebbe</label>${sel('ncPm', tOpts, 0)}</div><div class="f0"><button class="btn">Add class</button></div></form>` : ''}
-  ${ui.promote ? promoteForm(C(ui.promote), tOpts) : ''}
-  <div class="grid g2">${cls.map(c => `<div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">${esc(c.name)}</h2><div class="small muted">${c.grade ? 'Grade ' + esc(c.grade) + ' · ' : ''}${c.room ? 'Room ' + esc(c.room) + ' · ' : ''}${roster(c.id).length} talmidim</div></div>
-    ${isStaff() ? `<div class="f0 acts"><button class="btn sm sec" data-promote="${c.id}">New year…</button></div>` : ''}</div>
+  return `<div class="row" style="align-items:center"><div><h1>${isStaff() ? 'Grades' : 'My grades'}</h1><p class="sub">${isStaff() ? `${esc(D.settings.year)} · one class per grade, each with a morning and an afternoon rebbe.` : 'Rosters are managed by the office.'}</p></div>
+    ${isStaff() && cls.length ? '<div class="f0"><button class="btn sec" data-act="moveUp">New school year…</button></div>' : ''}</div>
+  ${isStaff() ? `<form class="card row" id="addClass"><div><label for="ncGrade">Add a grade</label><input id="ncGrade" required placeholder="e.g. 9" style="width:8em"></div><div><label for="ncRoom">Room</label><input id="ncRoom"></div>
+  <div><label for="ncAm">Morning rebbe</label>${sel('ncAm', tOpts, 0)}</div><div><label for="ncPm">Afternoon rebbe</label>${sel('ncPm', tOpts, 0)}</div><div class="f0"><button class="btn">Add grade</button></div></form>` : ''}
+  ${ui.moveUp ? moveUpForm(cls) : ''}
+  <div class="grid g2">${cls.map(c => `<div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">${esc(c.name)}</h2><div class="small muted">${c.room ? 'Room ' + esc(c.room) + ' · ' : ''}${roster(c.id).length} talmidim</div></div></div>
   <table><tbody>${['AM', 'PM'].map(s => `<tr><td><b>${SESS[s]}</b><div class="small muted">${esc(secsOf(s).join(', '))}</div></td><td>${isStaff() ? sel(`ct_${c.id}_${s}`, tOpts, teacherOf(c, s) || 0, `data-ct="${c.id}|${s}" aria-label="${SESS[s]} rebbe for ${esc(c.name)}"`) : esc(tn(T(teacherOf(c, s))))}</td></tr>`).join('')}
-  ${isStaff() ? `<tr><td>Name / grade / room</td><td><div class="acts"><input value="${esc(c.name)}" data-cf="${c.id}|name" aria-label="Class name" style="width:9em"><input value="${esc(c.grade)}" data-cf="${c.id}|grade" aria-label="Grade" style="width:4em"><input value="${esc(c.room)}" data-cf="${c.id}|room" aria-label="Room" style="width:5em"></div></td></tr>` : ''}</tbody></table>
-  <h3>Roster</h3><div class="tw"><table><tbody>${roster(c.id).map(st => `<tr><td><button class="btn link" data-student="${st.id}">${esc(st.last)}, ${esc(st.first)}</button>${medAlert(st) ? ' ' + pill('A', 'medical') : ''}</td><td class="small muted">${esc(st.code)}</td>
-  <td>${isStaff() ? sel(`mv_${st.id}`, [['', 'Move to…'], ...cls.filter(o => o.id !== c.id).map(o => [o.id, o.name]), ['none', 'No class']], '', `data-move="${st.id}" aria-label="Move ${esc(nm(st))}"`) : ''}</td></tr>`).join('') || '<tr><td class="muted">No talmidim yet.</td></tr>'}</tbody></table></div>
-  ${isStaff() && !roster(c.id).length ? `<button class="btn sm danger" data-archive="${c.id}">Remove empty class</button>` : ''}</div>`).join('')}</div>
-  ${old.length && isStaff() ? `<details class="card"><summary>Past classes (${old.length})</summary><p class="small muted">Kept for reports.</p>${old.map(c => `<div>${esc(c.name)} <span class="small muted">${esc(c.year)} ${c.grade ? '· Grade ' + esc(c.grade) : ''}</span></div>`).join('')}</details>` : ''}`;
+  ${isStaff() ? `<tr><td>Grade / room</td><td><div class="acts"><input value="${esc(c.grade)}" data-cf="${c.id}|grade" aria-label="Grade" style="width:6em"><input value="${esc(c.room)}" data-cf="${c.id}|room" aria-label="Room" style="width:6em"></div></td></tr>` : ''}</tbody></table>
+  <h3>Talmidim</h3><div class="tw"><table><tbody>${roster(c.id).map(st => `<tr><td><button class="btn link" data-student="${st.id}">${esc(st.last)}, ${esc(st.first)}</button>${medAlert(st) ? ' ' + pill('A', 'medical') : ''}</td><td class="small muted">${esc(st.code)}</td>
+  <td>${isStaff() ? sel(`mv_${st.id}`, [['', 'Move to…'], ...cls.filter(o => o.id !== c.id).map(o => [o.id, o.name]), ['none', 'No grade']], '', `data-move="${st.id}" aria-label="Move ${esc(nm(st))}"`) : ''}</td></tr>`).join('') || '<tr><td class="muted">No talmidim yet.</td></tr>'}</tbody></table></div>
+  ${isStaff() && !roster(c.id).length ? `<button class="btn sm danger" data-archive="${c.id}">Remove this grade</button>` : ''}</div>`).join('')}</div>
+  ${old.length && isStaff() ? `<details class="card"><summary>Removed grades (${old.length})</summary><p class="small muted">Kept for reports.</p>${old.map(c => `<div>${esc(c.name)} <span class="small muted">${esc(c.year)}</span></div>`).join('')}</details>` : ''}`;
 };
-function promoteForm(c, tOpts) {
-  if (!c) return '';
-  return `<form class="card" id="promoteForm" data-id="${c.id}"><h2>Move ${esc(c.name)} up to a new year</h2><p class="small muted">All ${roster(c.id).length} talmidim move together. The old class is kept (with its attendance) for reports.</p>
-  <div class="row"><div><label for="pfName">New name</label><input id="pfName" value="${esc(c.name)}"></div><div><label for="pfGrade">Grade</label><input id="pfGrade" value="${esc(String((Number(c.grade) || 0) + 1 || ''))}"></div><div><label for="pfYear">Year</label><input id="pfYear" value="${esc(nextYear(D.settings.year))}"></div></div>
-  <div class="row"><div><label for="pfAm">Morning rebbe</label>${sel('pfAm', tOpts, 0)}</div><div><label for="pfPm">Afternoon rebbe</label>${sel('pfPm', tOpts, 0)}</div></div>
-  <div class="acts" style="margin-top:12px"><button class="btn">Move up</button><button class="btn sec" type="button" data-promote="">Cancel</button></div></form>`;
+function moveUpForm(cls) {
+  const top = cls[cls.length - 1];
+  return `<form class="card" id="moveUpForm" style="border-color:var(--brand)"><h2>New school year: everyone moves up a grade</h2>
+  <ul class="small" style="padding-left:18px">${cls.slice(0, -1).map((c, i) => `<li>${esc(c.name)} (${roster(c.id).length}) → <b>${esc(cls[i + 1].name)}</b></li>`).join('')}
+  <li>${esc(top.name)} (${roster(top.id).length}) → <b>graduate</b> (taken off the list; their past attendance stays in reports)</li></ul>
+  <p class="small muted">Each rebbe stays with his grade. ${esc(cls[0].name)} will be empty, ready for the new talmidim (add them or use Import). Download a backup in Settings first.</p>
+  <div class="row"><div><label for="muYear">New school year</label><input id="muYear" value="${esc(nextYear(D.settings.year))}"></div>
+  <div class="f0 acts"><button class="btn">Move everyone up</button><button class="btn sec" type="button" data-act="moveUp">Cancel</button></div></div></form>`;
 }
 const nextYear = y => { const m = /^(\d{4})-(\d{4})$/.exec(y || ''); return m ? `${+m[1] + 1}-${+m[2] + 1}` : ''; };
 
@@ -358,8 +362,8 @@ R.students = async () => {
   const st = ui.student === 'new' ? null : ST(ui.student);
   return `<div class="row" style="align-items:center"><div><h1>Talmidim</h1><p class="sub">${list.length} talmidim${isStaff() ? '' : ' in your classes'}.</p></div>${isStaff() ? '<div class="f0"><button class="btn" data-newstudent="1">Add a talmid</button></div>' : ''}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))">
-  <div class="card list"><input id="q" placeholder="Search name, ID or class" style="width:100%;margin-bottom:8px" value="${esc(ui.q || '')}" aria-label="Search talmidim">
-  ${shown.map(s => `<button class="it" data-student="${s.id}" ${s.id === ui.student ? 'aria-current="true"' : ''}>${photoTag(s)}<span>${esc(s.last)}, ${esc(s.first)}<br><span class="small muted">${esc(C(s.class_id)?.name || 'No class')} · ${esc(s.code)}</span></span>${medAlert(s) ? '<span class="spacer"></span>' + pill('A', 'medical') : ''}</button>`).join('') || '<p class="muted">No talmidim.</p>'}</div>
+  <div class="card list"><input id="q" placeholder="Search name, ID or grade" style="width:100%;margin-bottom:8px" value="${esc(ui.q || '')}" aria-label="Search talmidim">
+  ${shown.map(s => `<button class="it" data-student="${s.id}" ${s.id === ui.student ? 'aria-current="true"' : ''}>${photoTag(s)}<span>${esc(s.last)}, ${esc(s.first)}<br><span class="small muted">${esc(C(s.class_id)?.name || 'No grade')} · ${esc(s.code)}</span></span>${medAlert(s) ? '<span class="spacer"></span>' + pill('A', 'medical') : ''}</button>`).join('') || '<p class="muted">No talmidim.</p>'}</div>
   <div class="card" style="grid-column:span 2">${ui.student === 'new' ? studentForm({ first: '', last: '', contacts: [{}, {}], class_id: activeClasses()[0]?.id }) : st ? await studentCard(st) : '<p class="muted">Pick a talmid.</p>'}</div></div>`;
 };
 async function studentCard(st) {
@@ -367,7 +371,7 @@ async function studentCard(st) {
   const tabs = [['info', 'Contacts'], ['medical', 'Medical'], ['att', 'Attendance'], ['card', 'Emergency card']];
   const tab = ui.sTab || 'info';
   let body = '';
-  if (tab === 'info') body = `<dl class="kv"><dt>ID</dt><dd>${esc(st.code)}</dd><dt>Class</dt><dd>${esc(C(st.class_id)?.name || 'No class')}</dd><dt>Birthday</dt><dd>${esc(st.dob || '—')}</dd><dt>Address</dt><dd>${esc(st.address || '—')}</dd><dt>Home phone</dt><dd>${st.home_phone ? `<a href="tel:${esc(st.home_phone)}">${esc(st.home_phone)}</a>` : '—'}</dd>
+  if (tab === 'info') body = `<dl class="kv"><dt>ID</dt><dd>${esc(st.code)}</dd><dt>Grade</dt><dd>${esc(C(st.class_id)?.name || 'No grade')}</dd><dt>Birthday</dt><dd>${esc(st.dob || '—')}</dd><dt>Address</dt><dd>${esc(st.address || '—')}</dd><dt>Home phone</dt><dd>${st.home_phone ? `<a href="tel:${esc(st.home_phone)}">${esc(st.home_phone)}</a>` : '—'}</dd>
     ${st.contacts.map(c => `<dt>${esc(c.rel || 'Contact')}${c.primary ? ' (call first)' : ''}</dt><dd><b>${esc(c.name)}</b><br><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>`).join('')}${st.notes ? `<dt>Notes</dt><dd>${esc(st.notes)}</dd>` : ''}</dl>`;
   else if (tab === 'medical') body = `${medAlert(st) ? '' : '<p class="muted">No medical alerts on file.</p>'}
     <dl class="kv"><dt>Allergies</dt><dd>${esc(st.allergies || '—')}</dd><dt>Medications</dt><dd>${esc(st.meds || '—')}</dd><dt>Conditions</dt><dd>${esc(st.conditions || '—')}</dd><dt>Doctor</dt><dd>${esc(st.doctor || '—')}</dd><dt>Insurance</dt><dd>${esc(st.insurance || '—')}</dd><dt>Emergency instructions</dt><dd>${esc(st.medical_notes || '—')}</dd></dl>
@@ -382,7 +386,7 @@ async function studentCard(st) {
       <h3>By section</h3><div class="tw"><table class="stack"><thead><tr><th>Section</th><th>Here</th><th>Late</th><th>Absent</th></tr></thead><tbody>${Object.entries(sm).map(([sec, c]) => `<tr><td>${esc(sec)}</td><td>${c.H}</td><td>${c.L ? pill('L', c.L) : 0}</td><td>${c.A ? pill('A', c.A) : 0}</td></tr>`).join('')}</tbody></table></div>
       <h3>Recent days</h3>${recent.length ? `<div class="tw"><table><tbody>${recent.map(d => `<tr><td class="small muted" style="white-space:nowrap">${esc(fmt(d))}</td><td>${['AM', 'PM'].flatMap(s => secsOf(s).map(sec => { let v; for (const cl of D.classes) { v = mark(st.id, cl.id, s, d, sec); if (v) break; } return `<span class="small muted">${esc(sec)}</span> ${pill(v, v || '—')}`; })).join(' ')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing recorded yet.</p>'}`;
   } else body = `<div class="pages">${emergencyCard(st)}</div><div class="acts"><button class="btn" data-printcard="${st.id}">Print emergency card</button></div>`;
-  return `<div class="row" style="align-items:center">${photoTag(st, 56)}<div><h2 style="margin:0">${esc(nm(st))}</h2><div class="small muted">ID ${esc(st.code)} · ${esc(C(st.class_id)?.name || 'No class')}</div></div>${isStaff() ? '<div class="f0"><button class="btn sec" data-act="editStudent">Edit</button></div>' : ''}</div>
+  return `<div class="row" style="align-items:center">${photoTag(st, 56)}<div><h2 style="margin:0">${esc(nm(st))}</h2><div class="small muted">ID ${esc(st.code)} · ${esc(C(st.class_id)?.name || 'No grade')}</div></div>${isStaff() ? '<div class="f0"><button class="btn sec" data-act="editStudent">Edit</button></div>' : ''}</div>
   ${medAlert(st) ? `<div class="alert">⚠ Medical: ${esc([st.allergies && 'Allergies: ' + st.allergies, st.conditions, st.meds].filter(Boolean).join(' · '))}</div>` : ''}
   <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-stab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>${body}`;
 }
@@ -396,7 +400,7 @@ function studentForm(st) {
   const contacts = (st.contacts || []).length ? st.contacts.concat(st.contacts.length < 3 ? [{}] : []) : [{}, {}];
   return `<form id="stuForm" data-id="${st.id || ''}"><h2>${st.id ? 'Edit ' + esc(nm(st)) : 'New talmid'}</h2>
   <div class="row"><div class="f0">${photoTag(st.first ? st : { first: '?', last: '' }, 64)}</div><div><label for="sfPhoto">Picture</label><input type="file" id="sfPhoto" accept="image/*"></div>${st.photo ? '<div class="f0"><label class="in"><input type="checkbox" id="sfNoPhoto"> Remove picture</label></div>' : ''}</div>
-  <div class="row">${f('sf_first', 'First name', st.first)}${f('sf_last', 'Last name', st.last)}<div><label for="sf_class">Class</label>${sel('sf_class', [['', 'No class'], ...activeClasses().map(c => [c.id, c.name])], st.class_id || '')}</div></div>
+  <div class="row">${f('sf_first', 'First name', st.first)}${f('sf_last', 'Last name', st.last)}<div><label for="sf_class">Grade</label>${sel('sf_class', [['', 'No grade'], ...activeClasses().map(c => [c.id, c.name])], st.class_id || '')}</div></div>
   <div class="row">${f('sf_dob', 'Birthday', st.dob)}${f('sf_address', 'Address', st.address)}${f('sf_home', 'Home phone', st.home_phone)}${st.id ? '' : f('sf_code', 'ID (leave empty for automatic)', '')}</div>
   <h3>Parents and contacts</h3>${contacts.map((c, i) => `<div class="row">${f(`sf_cn${i}`, 'Name', c.name)}${f(`sf_cr${i}`, 'Relationship', c.rel || (i === 0 ? 'Mother' : i === 1 ? 'Father' : ''))}${f(`sf_cp${i}`, 'Phone', c.phone)}<div class="f0"><label class="in"><input type="radio" name="sf_primary" value="${i}" ${c.primary || (i === 0 && !contacts.some(x => x.primary)) ? 'checked' : ''}> Call first</label></div></div>`).join('')}
   <h3>Medical</h3><div class="row">${f('sf_allergies', 'Allergies', st.allergies)}${f('sf_meds', 'Medications', st.meds)}</div><div class="row">${f('sf_conditions', 'Conditions', st.conditions)}${f('sf_doctor', 'Doctor and phone', st.doctor)}${f('sf_insurance', 'Insurance', st.insurance)}</div>${f('sf_mnotes', 'Emergency instructions', st.medical_notes, 1)}${f('sf_notes', 'Other notes', st.notes, 1)}
@@ -414,12 +418,12 @@ R.rebbeim = async () => {
   const e = ui.tEdit ? (ui.tEdit === 'new' ? { id: 0, first: '', last: '', title: 'Rabbi', phone: '', email: '', texts: 1 } : T(ui.tEdit)) : null;
   const f = (id, l, v, ph = '') => `<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v || '')}" placeholder="${ph}"></div>`;
   const loginOf = t => D.users.find(u => u.teacher_id === t.id && u.role === 'rebbe');
-  return `<div class="row" style="align-items:center"><div><h1>Rebbeim</h1><p class="sub">Add each rebbe, tick the classes he teaches in the morning or afternoon, and give him a login. He sees only his own classes.</p></div><div class="f0"><button class="btn" data-tedit="new">Add a rebbe</button></div></div>
+  return `<div class="row" style="align-items:center"><div><h1>Rebbeim</h1><p class="sub">Add each rebbe, tick the grades he teaches in the morning or afternoon, and give him a login. He sees only his own classes.</p></div><div class="f0"><button class="btn" data-tedit="new">Add a rebbe</button></div></div>
   ${ui.secret ? `<div class="notice"><b>Login for ${esc(ui.secret.who)}</b><br>Username: <span class="secret">${esc(ui.secret.username)}</span> &nbsp; Temporary password: <span class="secret">${esc(ui.secret.temp_password)}</span><br><span class="small">Give these to him. He'll choose his own password the first time he signs in. This password is shown only once.</span> <button class="btn sm sec" data-act="hideSecret">Done</button></div>` : ''}
   ${e ? `<form class="card" id="tForm" data-id="${e.id}"><h2>${e.id ? 'Edit ' + esc(tn(e)) : 'New rebbe'}</h2>
     <div class="row"><div class="f0" style="width:7em"><label for="tf_title">Title</label><input id="tf_title" value="${esc(e.title)}"></div>${f('tf_first', 'First name', e.first)}${f('tf_last', 'Last name', e.last)}</div>
     <div class="row">${f('tf_phone', 'Cell phone', e.phone, '(555) 123-4567')}${f('tf_email', 'Email', e.email)}</div>
-    <h3>Classes</h3>${activeClasses().length ? activeClasses().map(c => ['AM', 'PM'].map(s => { const t = teacherOf(c, s); return `<label class="in"><input type="checkbox" data-assign="${s.toLowerCase()}|${c.id}" ${e.id && t === e.id ? 'checked' : ''}> ${esc(c.name)} ${SESS[s].toLowerCase()}${t && t !== e.id ? ` <span class="small muted">(now ${esc(T(t)?.last || '')})</span>` : ''}</label>`; }).join('')).join('') : '<p class="small muted">Add classes first, then come back to tick them.</p>'}
+    <h3>Grades</h3>${activeClasses().length ? activeClasses().map(c => ['AM', 'PM'].map(s => { const t = teacherOf(c, s); return `<label class="in"><input type="checkbox" data-assign="${s.toLowerCase()}|${c.id}" ${e.id && t === e.id ? 'checked' : ''}> ${esc(c.name)} ${SESS[s].toLowerCase()}${t && t !== e.id ? ` <span class="small muted">(now ${esc(T(t)?.last || '')})</span>` : ''}</label>`; }).join('')).join('') : '<p class="small muted">Add grades first, then come back to tick them.</p>'}
     ${e.id ? '' : `<label class="in" style="margin-top:10px"><input type="checkbox" id="tf_login" checked> Make a login for him</label>`}
     <div class="acts" style="margin-top:12px"><button class="btn">Save</button><button class="btn sec" type="button" data-tedit="">Cancel</button>${e.id ? `<span class="spacer"></span><button class="btn danger" type="button" data-tactive="${e.id}|${e.active ? 0 : 1}">${e.active ? 'Mark as no longer teaching' : 'Teaching again'}</button>` : ''}</div></form>` : ''}
   <div class="card tw"><table class="stack"><thead><tr><th>Rebbe</th><th>Phone</th><th>Morning</th><th>Afternoon</th><th>Login</th><th></th></tr></thead><tbody>
@@ -446,7 +450,7 @@ R.reports = async () => {
   const r = ui.rep;
   if (!cls.some(c => c.id === r.c)) r.c = cls[0]?.id;
   const c = C(r.c);
-  if (!c) return '<h1>Reports</h1><p class="muted">No classes yet.</p>';
+  if (!c) return '<h1>Reports</h1><p class="muted">No grades yet.</p>';
   const rg = rangeOf(r), days = schoolDays(rg[0], rg[1] > todayIso() ? todayIso() : rg[1]);
   await loadRange(rg[0], rg[1]);
   const rows = roster(c.id).map(st => { const sm = counts(st, r.sess, days); return { st, sm, tot: totalOf(sm) }; });
@@ -454,7 +458,7 @@ R.reports = async () => {
   const secList = (r.sess ? [r.sess] : ['AM', 'PM']).flatMap(s => secsOf(s).map(sec => [s, sec]));
   const cellFor = (st, d) => { const off = []; let any = false; for (const [s, sec] of secList) { const v = mark(st.id, c.id, s, d, sec); if (v) any = true; if (v && v !== 'H') off.push([v, sec]); } return !any ? '<span class="muted">·</span>' : off.length ? off.map(([v, sec]) => `<span class="pill p-${v}" title="${esc(sec)}: ${LBL[v]}">${v}</span>`).join('') : '<span style="color:var(--ok)" title="Here all day">✓</span>'; };
   return `<div class="row" style="align-items:center"><div><h1>Reports</h1></div><div class="f0 acts"><a class="btn" href="#printrep">Print reports</a><button class="btn sec" data-act="csv">Download spreadsheet</button></div></div>
-  <div class="card row"><div><label for="repC">Class</label>${sel('repC', cls.map(x => [x.id, `${x.name}${x.active ? '' : ' (' + x.year + ')'}`]), c.id)}</div>
+  <div class="card row"><div><label for="repC">Grade</label>${sel('repC', cls.map(x => [x.id, `${x.name}${x.active ? '' : ' (' + x.year + ')'}`]), c.id)}</div>
   <div><label for="repSess">Session</label>${sel('repSess', [['', 'Morning and afternoon'], ['AM', 'Morning'], ['PM', 'Afternoon']], r.sess)}</div>
   <div><label for="repR">Dates</label>${sel('repR', [['week', 'This week'], ['month', 'A month'], ['lastmonth', 'Last month'], ['custom', 'Custom dates']], r.range)}</div>
   ${r.range === 'month' ? `<div><label for="repM">Month</label><input type="month" id="repM" value="${r.month}"></div>` : ''}
@@ -485,16 +489,16 @@ R.printrep = async () => {
   ${p.range === 'day' || p.range === 'week' ? `<div><label for="prD">${p.range === 'week' ? 'Any day in the week' : 'Day'}</label>${dayInput('prD', p.day)}</div>` : ''}
   ${p.range === 'month' ? `<div><label for="prM">Month</label><input type="month" id="prM" value="${p.month}"></div>` : ''}
   ${p.range === 'custom' ? `<div><label for="prS">From</label>${dayInput('prS', p.start)}</div><div><label for="prE">To</label>${dayInput('prE', p.end)}</div>` : ''}</div>
-  <h2 style="margin-top:16px">What to print</h2>${[['daily', 'Daily reports: one page per class for each school day'], ['summary', 'Summary: one page per class for the whole range'], ['both', 'Both']].map(([v, l]) => `<label class="in"><input type="radio" name="prK" value="${v}" ${p.kind === v ? 'checked' : ''}> ${l}</label>`).join('')}
+  <h2 style="margin-top:16px">What to print</h2>${[['daily', 'Daily reports: one page per grade for each school day'], ['summary', 'Summary: one page per grade for the whole range'], ['both', 'Both']].map(([v, l]) => `<label class="in"><input type="radio" name="prK" value="${v}" ${p.kind === v ? 'checked' : ''}> ${l}</label>`).join('')}
   <div class="acts" style="margin-top:14px"><button class="btn">Show report</button></div></form><div id="prOut"></div>`;
 };
 async function buildReport() {
   const p = ui.pr, rg = rangeOf(p), days = schoolDays(rg[0], rg[1] > todayIso() ? todayIso() : rg[1]);
   await loadRange(rg[0], rg[1]);
   const pick = mySessions().filter(x => (isStaff() ? (!p.tids.length || p.tids.includes(x.t)) : x.t) && (!p.sess || x.s === p.sess))
-    .sort((a, b) => (T(a.t)?.last || '~').localeCompare(T(b.t)?.last || '~') || (a.s === 'AM' ? -1 : 1) - (b.s === 'AM' ? -1 : 1) || a.c.name.localeCompare(b.c.name));
+    .sort(gradeOrder);
   const pages = [];
-  const head = (x, when) => `<h4>${esc(x.c.name)} — ${esc(when)}</h4><div class="m">${x.c.grade ? 'Grade ' + esc(x.c.grade) + ' · ' : ''}${SESS[x.s]} session · ${esc(tn(T(x.t)))}${x.c.room ? ' · Room ' + esc(x.c.room) : ''}</div>`;
+  const head = (x, when) => `<h4>${esc(x.c.name)} — ${esc(when)}</h4><div class="m">${SESS[x.s]} session · ${esc(tn(T(x.t)))}${x.c.room ? ' · Room ' + esc(x.c.room) : ''}</div>`;
   for (const x of pick) {
     const secs = secsOf(x.s), ros = roster(x.c.id);
     if (p.kind !== 'daily') {
@@ -518,7 +522,7 @@ async function buildReport() {
 }
 
 // ---------------------------------------------------------------- import
-const FIELDS = [['first', 'First name'], ['last', 'Last name'], ['full', 'Full name (Last, First)'], ['code', 'Talmid ID'], ['class_name', 'Class'], ['grade', 'Grade'], ['dob', 'Birthday'], ['address', 'Address'], ['home_phone', 'Home phone'],
+const FIELDS = [['first', 'First name'], ['last', 'Last name'], ['full', 'Full name (Last, First)'], ['code', 'Talmid ID'], ['grade', 'Grade'], ['class_name', 'Class (if it holds the grade)'], ['dob', 'Birthday'], ['address', 'Address'], ['home_phone', 'Home phone'],
   ['c1_name', 'Mother / contact 1 name'], ['c1_phone', 'Mother / contact 1 phone'], ['c2_name', 'Father / contact 2 name'], ['c2_phone', 'Father / contact 2 phone'],
   ['allergies', 'Allergies'], ['meds', 'Medications'], ['conditions', 'Medical conditions'], ['doctor', 'Doctor'], ['insurance', 'Insurance'], ['medical_notes', 'Emergency instructions'], ['notes', 'Notes']];
 const GUESS = { first: /^(first|first ?name|given|talmid first)/i, last: /^(last|last ?name|surname|family)/i, full: /^(name|student|talmid|full ?name|student name)$/i, code: /(^id$|student ?id|code|number)/i, class_name: /(class|shiur|homeroom|section)/i, grade: /grade|level/i,
@@ -526,13 +530,13 @@ const GUESS = { first: /^(first|first ?name|given|talmid first)/i, last: /^(last
   c2_name: /(father|dad|parent ?2|guardian ?2)(?!.*(phone|cell|tel))/i, c2_phone: /(father|dad|parent ?2|guardian ?2).*(phone|cell|tel)/i, allergies: /allerg/i, meds: /medica/i, conditions: /condition|health/i, doctor: /doctor|physician/i, insurance: /insur/i, medical_notes: /emergency|instruction/i, notes: /^notes?$|comment/i };
 R.import = async () => {
   const im = ui.imp;
-  return `<h1>Import talmidim</h1><p class="sub">Bring in a list from another program (Excel or CSV): names, classes, parents' phones, address and medical information. Talmidim already here are matched by ID or name and updated.</p>
+  return `<h1>Import talmidim</h1><p class="sub">Bring in a list from another program (Excel or CSV): names, grades, parents' phones, address and medical information. Talmidim already here are matched by ID or name and updated.</p>
   <div class="card"><label class="btn" style="margin:0">Choose Excel or CSV file<input type="file" id="impFile" accept=".csv,.xlsx,.xls,text/csv" hidden></label>
   <p class="small muted">Tip: export from your old program to Excel or CSV, with one talmid per row and a header row.</p></div>
   ${im ? `<form class="card" id="impForm"><h2>${esc(im.name)} · ${im.rows.length} rows</h2><p class="small muted">Match each column to a field. Columns left on "Skip" aren't imported.</p>
   <div class="tw"><table><thead><tr><th>Column in your file</th><th>Example</th><th>Goes into</th></tr></thead><tbody>
   ${im.headers.map((h, i) => `<tr><td><b>${esc(h)}</b></td><td class="small muted">${esc(im.rows.slice(0, 3).map(r => r[i]).filter(Boolean).join(' · ').slice(0, 60))}</td><td>${sel(`map_${i}`, [['', 'Skip'], ...FIELDS], im.map[i] || '')}</td></tr>`).join('')}</tbody></table></div>
-  <p class="small muted">Classes that don't exist yet are created.</p><div class="acts"><button class="btn">Import ${im.rows.length} talmidim</button><button class="btn sec" type="button" data-act="impCancel">Cancel</button></div></form>` : ''}`;
+  <p class="small muted">Grades that don't exist yet are added.</p><div class="acts"><button class="btn">Import ${im.rows.length} talmidim</button><button class="btn sec" type="button" data-act="impCancel">Cancel</button></div></form>` : ''}`;
 };
 async function readSheetFile(file) {
   if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the spreadsheet reader')); document.head.appendChild(s); });
@@ -550,8 +554,8 @@ R.settings = async () => {
   <div class="row"><div><label for="st_am">Morning sections (one per line, up to 6)</label><textarea id="st_am" rows="4">${esc(s.am_sections.join('\n'))}</textarea></div><div><label for="st_pm">Afternoon sections</label><textarea id="st_pm" rows="4">${esc(s.pm_sections.join('\n'))}</textarea></div></div>
   <label>School days</label><div>${days.map((d, i) => `<label class="in"><input type="checkbox" class="sday" value="${i}" ${s.school_days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
   <p class="small muted">Changing section names affects new sheets. Attendance already taken keeps the old names.</p><div class="acts"><button class="btn">Save settings</button></div></form>
-  <div class="card"><h2>Backup</h2><p>Download everything (talmidim, classes, rebbeim, attendance) as one file. Keep a copy now and then.</p><a class="btn sec" href="/api/backup">Download backup</a></div>
-  <div class="card" style="border-color:var(--bad)"><h2>Delete all talmidim</h2><p>Erases every talmid with their contacts, medical information and pictures. Classes, rebbeim and logins stay. <b>This can't be undone</b>, so download a backup first.</p>
+  <div class="card"><h2>Backup</h2><p>Download everything (talmidim, grades, rebbeim, attendance) as one file. Keep a copy now and then.</p><a class="btn sec" href="/api/backup">Download backup</a></div>
+  <div class="card" style="border-color:var(--bad)"><h2>Delete all talmidim</h2><p>Erases every talmid with their contacts, medical information and pictures. Grades, rebbeim and logins stay. <b>This can't be undone</b>, so download a backup first.</p>
   <label class="in"><input type="checkbox" id="delAtt"> Also erase all attendance already taken (and printed-sheet records)</label>
   <div class="row" style="margin-top:8px"><div><label for="delConfirm">Type DELETE to confirm</label><input id="delConfirm" autocomplete="off" autocapitalize="characters"></div><div class="f0"><button class="btn danger" type="button" data-act="deleteAll">Delete all talmidim</button></div></div></div>
   <div class="card"><h2>Activity</h2><button class="btn sec" data-act="showLog">Show recent sign-ins and changes</button><div id="logOut"></div></div>`;
@@ -578,8 +582,8 @@ document.addEventListener('submit', async e => {
       ATT.set(`${cid}|${sess}|${f.dataset.day}`, res.marks); META.set(`${cid}|${sess}|${f.dataset.day}`, { source: 'manual', updated_by: me().username, updated_at: 'just now' });
       toast('Attendance saved.'); await refresh(); return;
     }
-    if (f.id === 'addClass') { await api('/classes', { body: { name: v('ncName'), grade: v('ncGrade'), room: v('ncRoom'), am_teacher_id: Number(v('ncAm')) || null, pm_teacher_id: Number(v('ncPm')) || null } }); await reboot(); toast('Class added.'); await refresh(); return; }
-    if (f.id === 'promoteForm') { await api(`/classes/${f.dataset.id}/promote`, { body: { name: v('pfName'), grade: v('pfGrade'), year: v('pfYear'), am_teacher_id: Number(v('pfAm')) || null, pm_teacher_id: Number(v('pfPm')) || null } }); ui.promote = null; await reboot(); toast('Class moved up.'); await refresh(); return; }
+    if (f.id === 'addClass') { await api('/classes', { body: { grade: v('ncGrade'), room: v('ncRoom'), am_teacher_id: Number(v('ncAm')) || null, pm_teacher_id: Number(v('ncPm')) || null } }); await reboot(); toast('Grade added.'); await refresh(); return; }
+    if (f.id === 'moveUpForm') { await api('/grades/move-up', { body: { year: v('muYear') } }); ui.moveUp = false; forget(); await reboot(); toast('Everyone moved up a grade.'); await refresh(); return; }
     if (f.id === 'stuForm') {
       const contacts = []; for (let i = 0; i < 4; i++) if (f.querySelector('#sf_cn' + i)) contacts.push({ name: v('sf_cn' + i), rel: v('sf_cr' + i), phone: v('sf_cp' + i), primary: f.querySelector(`input[name=sf_primary][value="${i}"]`)?.checked });
       const b = { id: f.dataset.id || undefined, first: v('sf_first'), last: v('sf_last'), class_id: v('sf_class') || null, dob: v('sf_dob'), address: v('sf_address'), home_phone: v('sf_home'), code: v('sf_code'), contacts,
@@ -614,7 +618,7 @@ document.addEventListener('submit', async e => {
         o.contacts = [[o.c1_name, o.c1_phone, 'Mother', true], [o.c2_name, o.c2_phone, 'Father', false]].filter(c => c[0] || c[1]).map(([name, phone, rel, primary]) => ({ name, phone, rel, primary }));
         return o; });
       const r = await api('/students/import', { body: { rows } });
-      ui.imp = null; await reboot(); toast(`Imported: ${r.added} added, ${r.updated} updated${r.newClasses ? `, ${r.newClasses} classes created` : ''}.`); go('students'); return;
+      ui.imp = null; await reboot(); toast(`Imported: ${r.added} added, ${r.updated} updated${r.newClasses ? `, ${r.newClasses} grades added` : ''}.`); go('students'); return;
     }
     if (f.id === 'setForm') {
       const lines = id => v(id).split('\n').map(x => x.trim()).filter(Boolean);
@@ -675,7 +679,7 @@ document.addEventListener('click', async e => {
     if (b.id === 'allHere') { document.querySelectorAll('#enterForm input[value=H]').forEach(r => r.checked = true); return; }
     if (b.id === 'psGo') {
       const items = pickSheets();
-      if (!items.length) throw new Error('No classes match that choice.');
+      if (!items.length) throw new Error('No grades match that choice.');
       b.disabled = true;
       const sheets = await api('/sheets', { body: { items } });
       const n = sheets.reduce((a, sh) => a + SheetLayout.pages(sh.students.length), 0);
@@ -685,7 +689,7 @@ document.addEventListener('click', async e => {
     if (d.act === 'printSheets') return printNow($('#sheetPages').innerHTML, false);
     if (d.act === 'printReport') return printNow($('#repPages').innerHTML, true);
     if (d.act === 'csv') return reportCsv();
-    if (d.promote !== undefined) { ui.promote = Number(d.promote) || null; return refresh(); }
+    if (d.act === 'moveUp') { ui.moveUp = !ui.moveUp; return refresh(); }
     if (d.archive) { await api(`/classes/${d.archive}/archive`, { body: {} }); await reboot(); return refresh(); }
     if (d.tedit !== undefined) { ui.tEdit = d.tedit === 'new' ? 'new' : Number(d.tedit) || null; await refresh(); if (ui.tEdit) $('#tForm')?.scrollIntoView(); return; }
     if (d.tactive) { const [id, a] = d.tactive.split('|').map(Number), t = T(id); await api('/teachers', { body: { ...t, active: !!a } }); ui.tEdit = null; await reboot(); return refresh(); }

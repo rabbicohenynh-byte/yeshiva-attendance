@@ -44,13 +44,15 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
 
   console.log('Class');
   await p.goto(BASE + '/#classes'); await p.waitForSelector('#addClass');
-  await p.fill('#ncName', 'Shiur Aleph'); await p.fill('#ncGrade', '9'); await p.selectOption('#ncAm', { label: 'Rabbi Avi Gold' }); await p.selectOption('#ncPm', { label: 'Rabbi Dov Klein' });
-  await p.click('#addClass button'); await p.waitForSelector('text=Class added');
-  await p.fill('#ncName', 'Shiur Bet'); await p.selectOption('#ncAm', { label: 'Rabbi Dov Klein' }); await p.click('#addClass button'); await p.waitForSelector('h2:has-text("Shiur Bet")');
+  await p.fill('#ncGrade', '9'); await p.selectOption('#ncAm', { label: 'Rabbi Avi Gold' }); await p.selectOption('#ncPm', { label: 'Rabbi Dov Klein' });
+  await p.click('#addClass button'); await p.waitForSelector('text=Grade added');
+  await p.fill('#ncGrade', '9th'); await p.click('#addClass button'); await p.waitForSelector('text=There is already a 9th Grade'); ok(true, 'only one class per grade');
+  await p.fill('#ncGrade', 'Grade 10'); await p.selectOption('#ncAm', { label: 'Rabbi Dov Klein' }); await p.selectOption('#ncPm', { index: 0 }); await p.click('#addClass button'); await p.waitForSelector('h2:has-text("10th Grade")');
+  ok((await p.$$eval('#app h2', h => h.map(x => x.textContent))).join('|').startsWith('9th Grade|10th Grade'), 'grades listed in order');
 
   console.log('Import talmidim from a spreadsheet');
-  const csv = ['Student ID,Last Name,First Name,Class,Mother Name,Mother Phone,Father Name,Father Phone,Home Phone,Address,Allergies,Medications']
-    .concat(Array.from({ length: 30 }, (_, i) => `${2001 + i},Family${String.fromCharCode(65 + (i % 26))}${i},Talmid${i},${i < 27 ? 'Shiur Aleph' : 'Shiur Bet'},Mrs ${i},(555) 300-${1000 + i},Mr ${i},(555) 400-${1000 + i},(555) 500-${1000 + i},${10 + i} Main St,${i === 3 ? 'Peanuts' : ''},${i === 3 ? 'EpiPen' : ''}`)).join('\n');
+  const csv = ['Student ID,Last Name,First Name,Grade,Mother Name,Mother Phone,Father Name,Father Phone,Home Phone,Address,Allergies,Medications']
+    .concat(Array.from({ length: 30 }, (_, i) => `${2001 + i},Family${String.fromCharCode(65 + (i % 26))}${i},Talmid${i},${i < 27 ? '9th' : '10'},Mrs ${i},(555) 300-${1000 + i},Mr ${i},(555) 400-${1000 + i},(555) 500-${1000 + i},${10 + i} Main St,${i === 3 ? 'Peanuts' : ''},${i === 3 ? 'EpiPen' : ''}`)).join('\n');
   fs.writeFileSync(path.join(OUT, 'talmidim.csv'), csv);
   await p.goto(BASE + '/#import'); await p.setInputFiles('#impFile', path.join(OUT, 'talmidim.csv')); await p.waitForSelector('#impForm');
   ok(await p.$eval('#map_0', s => s.value) === 'code' && await p.$eval('#map_4', s => s.value) === 'c1_name' && await p.$eval('#map_8', s => s.value) === 'home_phone', 'columns matched automatically (including Home Phone)');
@@ -74,7 +76,7 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
   await shot('sheets');
   // turn the first two pages (Shiur Aleph morning, 27 talmidim) into filled-in images
   const imgs = await p.evaluate(async () => {
-    const svgs = [...document.querySelectorAll('#sheetPages svg')].filter(s => s.textContent.includes('Shiur Aleph') && s.textContent.includes('Morning session')).slice(0, 2), out = [];
+    const svgs = [...document.querySelectorAll('#sheetPages svg')].filter(s => s.textContent.includes('9th Grade') && s.textContent.includes('Morning session')).slice(0, 2), out = [];
     for (const [pi, svg] of svgs.entries()) {
       const k = 200 / 72, img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML); await img.decode();
       const c = document.createElement('canvas'); c.width = 612 * k; c.height = 792 * k; const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
@@ -159,6 +161,13 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   await m.goto(BASE); await m.fill('#lu', 'admin'); await m.fill('#lp', 'Gemara-2026!'); await m.click('#loginForm button'); await m.waitForSelector('text=Before your session');
   for (const v of ['enter', 'students', 'reports', 'scan', 'rebbeim']) { await m.goto(BASE + '/#' + v); await m.waitForTimeout(400); const sw = await m.evaluate(() => document.documentElement.scrollWidth); if (sw > 392) console.log('  ! wide page on phone:', v, sw); }
   await m.goto(BASE + '/#today'); await m.waitForTimeout(400); await m.screenshot({ path: path.join(OUT, 'phone.png') });
+  console.log('New school year');
+  await m.goto(BASE + '/#classes'); await m.click('[data-act=moveUp]'); await m.waitForSelector('#moveUpForm');
+  ok(await m.isVisible('li:has-text("10th Grade (3) → graduate")'), 'move-up preview shows who graduates');
+  await m.click('#moveUpForm button.btn:not(.sec)'); await m.waitForSelector('text=Everyone moved up a grade');
+  const moved = await m.evaluate(() => fetch('/api/boot').then(r => r.json()));
+  const g10 = moved.classes.find(c => c.grade === '10');
+  ok(moved.students.length === 27 && moved.students.every(x => x.class_id === g10.id) && /^\d{4}-\d{4}$/.test(moved.settings.year), `27 moved to 10th, 3 graduated, year now ${moved.settings.year}`);
   console.log('Delete all talmidim');
   await m.goto(BASE + '/#settings'); await m.waitForSelector('[data-act=deleteAll]');
   await m.click('[data-act=deleteAll]'); await m.waitForSelector('text=Type DELETE in the box'); ok(true, 'needs DELETE typed first');

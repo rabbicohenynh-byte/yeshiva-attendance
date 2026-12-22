@@ -2,14 +2,14 @@
 
 An attendance website for the yeshiva. It runs on Cloudflare's free plan at **https://attendance.yeshivanh.workers.dev**, and everyone signs in with a username and password.
 
-- **Classes and talmidim:** add classes, import talmidim from another program (Excel/CSV), move talmidim between classes, and move a whole class up to a new year with new rebbeim.
+- **Grades and talmidim:** the yeshiva has one class per grade, so everything is organized by grade. Import talmidim from another program (Excel/CSV) and move talmidim between grades. At the start of a new school year, one button moves everyone up a grade, and the top grade graduates.
 - **Talmid information:** parents' phones, address, picture and medical information (allergies, medications, conditions, doctor, insurance, emergency instructions). There is also a printable emergency card.
-- **Rebbeim:** each class has a morning rebbe and an afternoon rebbe. Each rebbe gets his own login and sees only his own classes.
+- **Rebbeim:** each grade has a morning rebbe and an afternoon rebbe. Each rebbe gets his own login and sees only his own grades.
 - **Sections:** the morning is marked for Night Seder, Shachris and First Seder; the afternoon for Mincha and Second Seder. Each is marked Here, Absent or Late. The section names can be changed in Settings.
-- **Bubble sheets:** print sheets for all classes, for one rebbe, or a single replacement for a lost sheet. Each sheet has a code, so the scanner knows the class and day.
+- **Bubble sheets:** print sheets for all grades, for one rebbe, or a single replacement for a lost sheet. Each sheet has a code, so the scanner knows the grade and day.
 - **Scanning:** scan the filled-in sheets in bulk on the copier (one PDF with many pages) or take pictures with a phone or iPad. Unclear marks go to **Review**, which shows a picture of the marks.
 - **Today page:** shows each rebbe who was absent or late in the previous rebbe's session.
-- **Reports:** a class grid by week, month or custom dates, and a spreadsheet download. **Print reports** prints daily reports for all rebbeim or the ones you pick, plus weekly, monthly or custom summaries.
+- **Reports:** a grade grid by week, month or custom dates, and a spreadsheet download. **Print reports** prints daily reports for all rebbeim or the ones you pick, plus weekly, monthly or custom summaries.
 - **School days:** Sunday through Friday (change it in Settings).
 
 ## Logins
@@ -18,7 +18,7 @@ An attendance website for the yeshiva. It runs on Cloudflare's free plan at **ht
 |---|---|
 | **Administrator** | Everything, including logins, settings and backups |
 | **Office** | Everything except logins and settings |
-| **Rebbe** | Sees only his own classes and talmidim; takes attendance only for his own session |
+| **Rebbe** | Sees only his own grades and talmidim; takes attendance only for his own session |
 
 - **Passwords** must be 8 or more characters. They are stored scrambled (PBKDF2) and never kept in plain text.
 - **Temporary passwords:** a new login gets a temporary password, which is shown once. The person must choose their own password the first time they sign in.
@@ -68,15 +68,17 @@ npm run reset-password -- admin YourNewPassword
 ## Setting it up the first time
 
 1. **Settings:** set the yeshiva's name (printed on sheets), the school year, the section names and the school days.
-2. **Rebbeim:** press **Add a rebbe** for each rebbe. Fill in his name and cell phone and tick the classes he teaches in the morning or afternoon. Leave **Make a login for him** ticked, then give him the username and temporary password that appear.
-3. **Classes:** add each class (or let Import create them) and pick its morning and afternoon rebbe.
+2. **Rebbeim:** press **Add a rebbe** for each rebbe. Fill in his name and cell phone and tick the grades he teaches in the morning or afternoon. Leave **Make a login for him** ticked, then give him the username and temporary password that appear.
+3. **Grades:** add each grade (just the number, e.g. 9), or let Import add them from the Grade column, and pick its morning and afternoon rebbe.
 4. **Import:** choose the Excel/CSV file from your old program. The columns are matched automatically; check them and press Import. Talmidim who are already in the site are updated instead of added twice.
-5. **Print sheets:** choose All classes, the first day, and how many days. Print at 100% (actual size).
+5. **Print sheets:** choose All grades, the first day, and how many days. Print at 100% (actual size).
+
+**New school year:** on **Grades**, press **New school year…**. It shows who moves where. Each rebbe stays with his grade. The top grade graduates: they come off the list, but their attendance stays in the reports. The lowest grade is left empty for the new talmidim. Download a backup first.
 
 ## Scanning sheets
 
 **Copier or scanner (a whole stack at once)**
-1. Put all the sheets in the document feeder. Any order and any class is fine.
+1. Put all the sheets in the document feeder. Any order and any grade is fine.
 2. Choose **Scan to PDF** (or Scan to email, USB or folder). Black and white or gray, 200–300 dpi.
 3. On the **Scan** page, press **Choose files** and pick the PDF, or drag it onto the page. Every page is read and saved, and you get a list of who was absent or late.
 

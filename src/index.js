@@ -4,6 +4,7 @@ import { all, get, run, stmt, batch, getSettings, setSetting } from './db.js';
 import { requireAuth, issue, clearSession, publicUser, ensureAdmin, hashPassword, checkPassword, tempPassword,
   passwordProblem, staff, onlyAdmin, onlyStaff } from './auth.js';
 import { ensureMigrated } from './migrate.js';
+import { normGrade, gradeLabel, byGrade } from './grades.js';
 
 const app = new Hono();
 const api = new Hono();
@@ -97,7 +98,7 @@ api.get('/boot', async c => {
   const u = c.get('user'), sc = await scope(c);
   const s = await settings(c.env);
   const teachers = await all(c.env, `SELECT id, first, last, title${sc.all ? ', phone, email, texts' : ''}, active FROM teachers ORDER BY last, first`);
-  let classes = await all(c.env, 'SELECT * FROM classes ORDER BY active DESC, name');
+  let classes = (await all(c.env, 'SELECT * FROM classes')).sort((a, b) => b.active - a.active || byGrade(a, b));
   let students = await all(c.env, `SELECT ${studentCols} FROM students WHERE active = 1 ORDER BY last, first`);
   if (!sc.all) {
     classes = classes.filter(k => sc.sees(k.id));
@@ -183,27 +184,32 @@ api.post('/users/:id/reset', onlyAdmin, async c => {
 // ---------------------------------------------------------------- classes
 api.post('/classes', onlyStaff, async c => {
   const b = await body(c);
-  const name = str(b.name, 80);
-  if (!name) return bad(c, 'Enter a class name.');
-  const s = await settings(c.env);
-  const f = [name, str(b.grade, 20), str(b.room, 40), int(b.am_teacher_id), int(b.pm_teacher_id)];
+  const grade = normGrade(str(b.grade, 30));
+  if (!grade) return bad(c, 'Enter the grade (for example 9).');
   let id = int(b.id);
+  const same = (await all(c.env, 'SELECT id, grade FROM classes WHERE active = 1')).find(k => k.id !== id && normGrade(k.grade).toLowerCase() === grade.toLowerCase());
+  if (same) return bad(c, `There is already a ${gradeLabel(grade)}.`);
+  const s = await settings(c.env);
+  const f = [gradeLabel(grade), grade, str(b.room, 40), int(b.am_teacher_id), int(b.pm_teacher_id)];
   if (id) await run(c.env, 'UPDATE classes SET name=?, grade=?, room=?, am_teacher_id=?, pm_teacher_id=? WHERE id=?', ...f, id);
   else id = (await run(c.env, 'INSERT INTO classes (name, grade, room, am_teacher_id, pm_teacher_id, year) VALUES (?,?,?,?,?,?)', ...f, str(b.year, 20) || s.year)).meta.last_row_id;
   return c.json({ id });
 });
-// New school year: the class moves on (new name/grade/rebbeim) with the same talmidim; the old class is kept for reports.
-api.post('/classes/:id/promote', onlyStaff, async c => {
-  const old = await get(c.env, 'SELECT * FROM classes WHERE id = ?', int(c.req.param('id')));
-  if (!old) return bad(c, 'Not found', 404);
+// New school year: every talmid moves up one grade (rebbeim stay with their grade); the top grade graduates.
+// Attendance already taken stays where it was, so last year's reports still work.
+api.post('/grades/move-up', onlyStaff, async c => {
   const b = await body(c);
-  const name = str(b.name, 80) || old.name;
-  const res = await run(c.env, 'INSERT INTO classes (name, grade, room, year, am_teacher_id, pm_teacher_id, promoted_from) VALUES (?,?,?,?,?,?,?)',
-    name, str(b.grade, 20), str(b.room, 40) || old.room, str(b.year, 20), int(b.am_teacher_id), int(b.pm_teacher_id), old.id);
-  const id = res.meta.last_row_id;
-  await batch(c.env, [stmt(c.env, 'UPDATE students SET class_id = ? WHERE class_id = ? AND active = 1', id, old.id), stmt(c.env, 'UPDATE classes SET active = 0 WHERE id = ?', old.id)]);
-  await log(c.env, c.get('user').username, 'class moved up', `${old.name} -> ${name}`);
-  return c.json({ id });
+  const cls = (await all(c.env, 'SELECT id, name, grade FROM classes WHERE active = 1')).sort(byGrade);
+  if (!cls.length) return bad(c, 'Add your grades first.');
+  const top = cls[cls.length - 1];
+  const st = [stmt(c.env, 'UPDATE students SET active = 0 WHERE class_id = ? AND active = 1', top.id)];
+  for (let i = cls.length - 2; i >= 0; i--) st.push(stmt(c.env, 'UPDATE students SET class_id = ? WHERE class_id = ? AND active = 1', cls[i + 1].id, cls[i].id));
+  const year = str(b.year, 20);
+  if (year) st.push(stmt(c.env, 'UPDATE classes SET year = ? WHERE active = 1', year));
+  await batch(c.env, st);
+  if (year) await setSetting(c.env, 'year', year);
+  await log(c.env, c.get('user').username, 'moved up a grade', `${top.name} graduated${year ? '; year ' + year : ''}`);
+  return c.json({ ok: true });
 });
 api.post('/classes/:id/archive', onlyStaff, async c => {
   const id = int(c.req.param('id'));
@@ -256,8 +262,9 @@ api.post('/students/:id/remove', onlyStaff, async c => {
 api.post('/students/import', onlyStaff, async c => {
   const { rows } = await body(c);
   if (!Array.isArray(rows) || rows.length > 3000) return bad(c, 'Up to 3000 rows at a time.');
-  const classes = await all(c.env, 'SELECT id, name FROM classes WHERE active = 1');
-  const byName = new Map(classes.map(k => [k.name.toLowerCase(), k.id]));
+  const classes = await all(c.env, 'SELECT id, name, grade FROM classes WHERE active = 1');
+  const byName = new Map();   // normalized grade (or old class name) -> class id
+  for (const k of classes) { byName.set(k.name.toLowerCase(), k.id); if (k.grade) byName.set(normGrade(k.grade).toLowerCase(), k.id); }
   const existing = await all(c.env, 'SELECT id, code, first, last FROM students');
   const byCode = new Map(existing.map(s => [s.code, s.id]));
   const byFull = new Map(existing.map(s => [`${s.first}|${s.last}`.toLowerCase(), s.id]));
@@ -268,9 +275,10 @@ api.post('/students/import', onlyStaff, async c => {
   for (const r of rows) {
     const f = studentFields(r);
     if (!f.first || !f.last) continue;
-    const cname = str(r.class_name, 80);
+    // The grade column (or a "class" column holding the grade) says which grade the talmid is in.
+    const cname = normGrade(str(r.grade, 30) || str(r.class_name, 80));
     if (cname && !byName.has(cname.toLowerCase())) {
-      const res = await run(c.env, 'INSERT INTO classes (name, grade, year) VALUES (?,?,?)', cname, str(r.grade, 20), s.year);
+      const res = await run(c.env, 'INSERT INTO classes (name, grade, year) VALUES (?,?,?)', gradeLabel(cname), cname, s.year);
       byName.set(cname.toLowerCase(), res.meta.last_row_id); newClasses++;
     }
     if (cname) f.class_id = byName.get(cname.toLowerCase());

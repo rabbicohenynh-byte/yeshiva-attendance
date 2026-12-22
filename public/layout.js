@@ -40,7 +40,7 @@
     o += qrSvg(qrText(info.id, page));
     o += t(QR.x + QR.size / 2, QR.y + QR.size + 10, `${info.id} · page ${page + 1} of ${total}`, 'font-size="7" fill="#666" text-anchor="middle"');
     o += t(76, 50, info.school || 'Attendance', 'font-size="11" fill="#555"');
-    o += t(76, 72, `${info.className}${info.grade ? ' · Grade ' + info.grade : ''}`, 'font-size="18" font-weight="700"');
+    o += t(76, 72, `${info.className}`, 'font-size="18" font-weight="700"');
     o += t(76, 90, `${info.session} session · ${info.rebbe}${info.room ? ' · Room ' + info.room : ''}`, 'font-size="11"');
     o += t(42, 122, info.dayLong, 'font-size="14" font-weight="700"');
     o += t(42, 140, 'Fill one bubble per section: H = here, A = absent, L = late. Leave blank = here. To fix a mistake, erase fully.', 'font-size="8.5" fill="#666" font-style="italic"');
