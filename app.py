@@ -25,6 +25,7 @@ import importer
 import layout as L
 import notify
 import omr
+import reports_pdf
 import sheets
 from models import (CATEGORIES, DATA_DIR, SESSION_NAMES, Attendance, ClassPeriod, Contact, Enrollment, Scan, ScanRow,
                     SchoolClass, SchoolYear, SessionLocal, Sheet, Student, Teacher, Template, TextLog, User,
@@ -55,7 +56,7 @@ if os.environ.get("ATTENDANCE_SCHEDULER", "1") != "0":
 TEACHER_ENDPOINTS = {
     "dashboard", "logout", "account", "students", "student_view", "emergency_card", "photo", "badges", "classes",
     "class_view", "print_sheets", "print_one", "sheets_list", "sheet_reprint", "scan_upload", "scan_batch",
-    "scan_detail", "scan_img", "review", "take_attendance", "reports", "chronic",
+    "scan_detail", "scan_img", "review", "take_attendance", "reports", "chronic", "reports_print",
 }
 
 
@@ -1163,11 +1164,26 @@ def class_report_data(db, cls, cp_id, start, end):
     return {"cps": cps, "rows": rows, "days": days, "total": total, "daily": daily}
 
 
+def report_range(args, default_days=30):
+    """Range from ?range=week|month|lastmonth|custom (+ month=YYYY-MM, start, end). Returns (start, end, range)."""
+    today = date.today()
+    rng = args.get("range") or ("month" if args.get("month") else "custom")
+    if rng == "week":
+        return (*reports_pdf.resolve_range("week", parse_date(args.get("day"), today), None, today, today), rng)
+    if rng == "month":
+        return (*reports_pdf.resolve_range("month", today, args.get("month") or today.strftime("%Y-%m"), today, today), rng)
+    if rng == "lastmonth":
+        last = today.replace(day=1) - timedelta(days=1)
+        return (*reports_pdf.resolve_range("month", today, last.strftime("%Y-%m"), today, today), rng)
+    start = parse_date(args.get("start"), today - timedelta(days=default_days))
+    end = parse_date(args.get("end"), today)
+    return (min(start, end), max(start, end), "custom")
+
+
 @app.route("/reports")
 def reports():
     db = g.db
-    start = parse_date(request.args.get("start"), date.today() - timedelta(days=30))
-    end = parse_date(request.args.get("end"), date.today())
+    start, end, rng = report_range(request.args)
     cid = request.args.get("class_id")
     cp_id = int(request.args["cp_id"]) if request.args.get("cp_id") else None
     data, cls = None, None
@@ -1188,8 +1204,36 @@ def reports():
                            ["/".join(x.code for x in r["grid"].get(d, [])) for d in data["days"]])
             return Response(out.getvalue(), mimetype="text/csv",
                             headers={"Content-Disposition": f"attachment; filename=report_{cls.name}_{start}_{end}.csv"})
+    month = request.args.get("month") or (start.strftime("%Y-%m") if rng in ("month", "lastmonth") else date.today().strftime("%Y-%m"))
     return render_template("reports.html", classes=visible_classes(db), cls=cls, data=data, start=start, end=end,
-                           cp_id=cp_id)
+                           cp_id=cp_id, rng=rng, month=month)
+
+
+@app.route("/reports/print")
+def reports_print():
+    """Printable PDF reports for all teachers or chosen ones: daily, weekly, monthly or a custom range."""
+    db = g.db
+    today = date.today()
+    allowed = my_cp_ids(db)
+    class_ids = {c.id for c in visible_classes(db)}
+    cps = [cp for cp in db.query(ClassPeriod).all()
+           if cp.class_id in class_ids and (allowed is None or cp.id in allowed)]
+    teachers_ = sorted({cp.teacher for cp in cps if cp.teacher}, key=lambda t: (t.last_name, t.first_name))
+    if not request.args.get("go"):
+        return render_template("reports_print.html", teachers=teachers_, today=today, month=today.strftime("%Y-%m"),
+                               start=today - timedelta(days=30), end=today)
+    rng = request.args.get("range", "day")
+    start, end = reports_pdf.resolve_range(rng, parse_date(request.args.get("day"), today), request.args.get("month"),
+                                           parse_date(request.args.get("start"), today),
+                                           parse_date(request.args.get("end"), today))
+    chosen = {int(x) for x in request.args.getlist("teacher_id") if x.isdigit()}
+    sess = request.args.get("session", "")
+    pick = [cp for cp in cps if cp.teacher and (not chosen or cp.teacher_id in chosen) and (not sess or cp.session == sess)]
+    pick.sort(key=lambda cp: (cp.teacher.last_name, cp.teacher.first_name, cp.session != "AM", cp.school_class.name))
+    kind = request.args.get("kind") or ("daily" if rng == "day" else "summary")
+    pdf = reports_pdf.build(db, pick, start, end, kind)
+    name = f"attendance_report_{start.isoformat()}" + (f"_to_{end.isoformat()}" if end != start else "") + ".pdf"
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf", download_name=name)
 
 
 @app.route("/reports/chronic")

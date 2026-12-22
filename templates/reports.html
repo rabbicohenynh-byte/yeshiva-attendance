@@ -1,20 +1,23 @@
 {% extends 'base.html' %}{% from '_macros.html' import pill, rate %}{% block content %}
-<div class="row" style="align-items:center"><div><h1>Reports</h1></div><div class="actions" style="justify-content:flex-end"><a class="btn secondary" href="{{ url_for('chronic') }}">Chronic absence list</a></div></div>
+<div class="row" style="align-items:center"><div><h1>Reports</h1></div><div class="actions" style="justify-content:flex-end"><a class="btn" href="{{ url_for('reports_print') }}">Print reports</a> <a class="btn secondary" href="{{ url_for('chronic') }}">Chronic absence list</a></div></div>
 <form class="card row" method="get"><div><label>Class</label><select name="class_id" required onchange="this.form.cp_id && (this.form.cp_id.value='')"><option value="">Choose…</option>{% for c in classes %}<option value="{{ c.id }}" {{ 'selected' if cls and cls.id==c.id }}>{{ c.name }} (Gr {{ c.grade }})</option>{% endfor %}</select></div>
 {% if cls %}<div><label>Period</label><select name="cp_id"><option value="">All periods</option>{% for p in cls.periods %}<option value="{{ p.id }}" {{ 'selected' if cp_id==p.id }}>{{ p.when }} {{ p.subject }} – {{ p.teacher.full_name if p.teacher }}</option>{% endfor %}</select></div>{% endif %}
-<div><label>From</label><input type="date" name="start" value="{{ start.isoformat() }}"></div><div><label>To</label><input type="date" name="end" value="{{ end.isoformat() }}"></div>
+<div><label>Dates</label><select name="range" onchange="document.querySelectorAll('[data-r]').forEach(e=>e.hidden=!e.dataset.r.includes(this.value))">
+{% for v,l in [('week','This week'),('month','A month'),('lastmonth','Last month'),('custom','Custom dates')] %}<option value="{{ v }}" {{ 'selected' if rng==v }}>{{ l }}</option>{% endfor %}</select></div>
+<div data-r="month" {{ 'hidden' if rng!='month' }}><label>Month</label><input type="month" name="month" value="{{ month }}"></div>
+<div data-r="custom" {{ 'hidden' if rng!='custom' }}><label>From</label><input type="date" name="start" value="{{ start.isoformat() }}"></div><div data-r="custom" {{ 'hidden' if rng!='custom' }}><label>To</label><input type="date" name="end" value="{{ end.isoformat() }}"></div>
 <div style="flex:0"><button>Run</button></div></form>
-{% if data %}
+{% if data %}<p class="muted" style="margin-top:-6px">{{ start.strftime('%b %-d, %Y') }} – {{ end.strftime('%b %-d, %Y') }} · {{ data.days|length }} school day(s)</p>
 <div class="grid g4"><div class="card"><div class="muted small">Class attendance rate</div><div class="stat">{{ rate(data.total.rate) }}</div></div>
 <div class="card"><div class="muted small">Absences</div><div class="stat" style="color:var(--bad)">{{ data.total.counts.absent }}</div></div>
 <div class="card"><div class="muted small">Excused</div><div class="stat" style="color:var(--ex)">{{ data.total.counts.excused }}</div></div>
 <div class="card"><div class="muted small">Tardies</div><div class="stat" style="color:var(--warn)">{{ data.total.counts.tardy }}</div></div></div>
 <div class="card table-wrap"><div class="row" style="align-items:center"><div><h2 style="margin:0">By student</h2></div><div class="actions" style="justify-content:flex-end">
 <a class="btn small secondary" href="{{ request.full_path }}&format=csv">Export CSV</a><button class="small secondary" onclick="window.print()">Print</button></div></div>
-<table class="grid-cells"><tr><th>Student</th><th>P</th><th>T</th><th>A</th><th>E</th><th>Rate</th>{% for d in data.days %}<th class="cell" title="{{ d }}">{{ d.strftime('%m/%d') }}</th>{% endfor %}</tr>
+<table class="grid-cells"><tr><th>Student</th><th>P</th><th>T</th><th>A</th><th>E</th><th>Rate</th>{% for d in data.days %}<th class="cell" title="{{ d }}">{{ d.strftime('%a')[:2] }}<br>{{ d.strftime('%-m/%-d') }}</th>{% endfor %}</tr>
 {% for r in data.rows %}<tr><td style="white-space:nowrap"><a href="{{ url_for('student_view', sid=r.student.id) }}">{{ r.student.sheet_name }}</a>{% if r.moved %} <span class="small muted">(moved)</span>{% endif %}</td>
 <td>{{ r.sum.counts.present }}</td><td>{{ r.sum.counts.tardy }}</td><td>{{ r.sum.counts.absent }}</td><td>{{ r.sum.counts.excused }}</td>
 <td style="{{ 'color:var(--bad);font-weight:700' if r.sum.absence_rate and r.sum.absence_rate >= 10 }}">{{ rate(r.sum.rate) }}</td>
-{% for d in data.days %}<td class="cell">{% for a in r.grid.get(d, []) %}<span class="pill c-{{ a.category }}" title="{{ a.segment or a.class_period.when }}">{{ a.code }}</span>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table>
-<p class="small muted">Rate = (present + tardy) ÷ periods recorded. Red = absent 10% or more (chronic absence).</p></div>
+{% for d in data.days %}{% set marks = r.grid.get(d, []) %}{% set off = marks|rejectattr('category','equalto','present')|list %}<td class="cell">{% if marks and not off %}<span class="small" style="color:var(--ok)" title="Here all day">✓</span>{% endif %}{% for a in off %}<span class="pill c-{{ a.category }}" title="{{ a.segment or a.class_period.when }}">{{ a.code }}</span>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table>
+<p class="small muted">✓ = here for every section that day. Hover a letter to see which section. Rate = (present + tardy) ÷ periods recorded. Red = absent 10% or more (chronic absence).</p></div>
 {% elif not cls %}<div class="card muted">Pick a class to see its report. For one student, open them from the Students page.</div>{% endif %}{% endblock %}

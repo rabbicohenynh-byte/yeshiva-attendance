@@ -1,0 +1,26 @@
+{% extends 'base.html' %}{% block content %}
+<h1>Print reports</h1>
+<form class="card" method="get" target="_blank">
+<input type="hidden" name="go" value="1">
+<h2>Which rebbeim</h2>
+{% if teachers|length > 1 %}<label class="inline"><input type="checkbox" id="allT" checked onchange="document.querySelectorAll('.tchk').forEach(c=>c.checked=false)"> <b>All rebbeim</b></label>{% endif %}
+<div>{% for t in teachers %}<label class="inline"><input type="checkbox" class="tchk" name="teacher_id" value="{{ t.id }}" {{ 'checked' if teachers|length==1 }} onchange="document.getElementById('allT') && (document.getElementById('allT').checked=!document.querySelector('.tchk:checked'))"> {{ t.full_name }}</label>{% endfor %}</div>
+<p class="small muted">Leave every name unchecked (or "All rebbeim" checked) to print everyone.</p>
+<div class="row"><div><label>Session</label><select name="session"><option value="">Morning and afternoon</option><option value="AM">Morning only</option><option value="PM">Afternoon only</option></select></div></div>
+<h2 style="margin-top:18px">Dates</h2>
+<div class="row">
+<div><label>Range</label><select name="range" id="rng" onchange="showRange()"><option value="day">One day</option><option value="week">Week (Sunday–Friday)</option><option value="month">Month</option><option value="custom">Custom dates</option></select></div>
+<div data-r="day week"><label>Day (any day in the week)</label><input type="date" name="day" value="{{ today.isoformat() }}"></div>
+<div data-r="month"><label>Month</label><input type="month" name="month" value="{{ month }}"></div>
+<div data-r="custom"><label>From</label><input type="date" name="start" value="{{ start.isoformat() }}"></div>
+<div data-r="custom"><label>To</label><input type="date" name="end" value="{{ end.isoformat() }}"></div>
+</div>
+<h2 style="margin-top:18px">What to print</h2>
+<label class="inline"><input type="radio" name="kind" value="daily" checked> Daily reports: one page per class for each school day</label>
+<label class="inline"><input type="radio" name="kind" value="summary"> Summary: one page per class for the whole range</label>
+<label class="inline"><input type="radio" name="kind" value="both"> Both</label>
+<div class="actions" style="margin-top:16px"><button>Make PDF</button></div>
+<p class="small muted">Pages are grouped by rebbe, morning before afternoon. Days with no attendance in the whole school are skipped; a class that didn't turn in a day shows "not turned in".</p>
+</form>
+<script>function showRange(){const v=document.getElementById('rng').value;document.querySelectorAll('[data-r]').forEach(e=>e.hidden=!e.dataset.r.split(' ').includes(v));}showRange();</script>
+{% endblock %}

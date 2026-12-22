@@ -14,7 +14,7 @@ Other devices on the school network (iPads, phones) use `http://<this-computer's
 
 To try it with sample data first, run `python demo_data.py` before `python app.py`, then sign in as **admin / password123**, or as a teacher: **smith / teacher123** (morning) or **ortiz / teacher123** (afternoon).
 
-Run the tests: `python tests/test_omr.py && python tests/test_app.py && python tests/test_teachers_texts.py && python tests/test_seder.py`
+Run the tests: `python tests/test_omr.py && python tests/test_app.py && python tests/test_teachers_texts.py && python tests/test_seder.py && python tests/test_reports.py`
 
 ## Daily workflow
 
@@ -65,6 +65,15 @@ Morning teachers get one sheet per day with three sections: **Night Seder, Shach
 - To rename sections or add another, open *Templates*, choose the **Sections** layout, and list the names one per line (up to 6).
 - Every section is saved as its own mark, so reports, student pages and texts show exactly which seder a student missed. Online entry (*Enter*) shows one row of H/A/L buttons per section.
 - A database from an older version is upgraded automatically the first time the new version starts.
+
+## Reports by month, week or custom dates, and printing them
+
+- **Reports**: pick a class, then *This week*, *A month* (choose which month), *Last month* or *Custom dates*. You get a grid with one column per school day. A ✓ means the student was here for every section; otherwise you see the A/L letters (hover a letter to see which section).
+- **Reports → Print reports** makes a PDF for **all rebbeim** or the ones you tick. You can limit it to morning or afternoon, and choose **one day**, **a week (Sunday–Friday)**, **a month** or **custom dates**.
+  - *Daily reports*: one page per class for each school day, showing every talmid's mark in each section.
+  - *Summary*: one page per class for the whole range, with absences and lates per section, the attendance percentage, and the dates missed.
+  - Teachers who sign in can print only their own classes.
+- Sunday counts as a school day whenever attendance is taken that day.
 
 ## Daily texts (admin → *Texts*)
 
