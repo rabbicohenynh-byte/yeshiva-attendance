@@ -98,3 +98,13 @@ label.in{display:inline-flex;gap:6px;align-items:center;color:var(--ink);font-si
   #print .paper{width:auto;box-shadow:none;margin:0;padding:0;page-break-after:always;break-after:page}
   #print > :last-child{page-break-after:auto;break-after:auto}
 }
+/* Setup area */
+header.setup{background:#3b3f4a}
+.gear{font:inherit;font-size:13px;border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap;margin-left:6px}
+.gear:hover{background:rgba(255,255,255,.1)}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));margin-bottom:16px}
+a.tile{color:inherit;text-decoration:none;display:block}
+a.tile:hover{border-color:var(--accent)}
+a.tile h2{margin:0 0 4px;color:var(--accent)}
+@media (max-width:640px){.gear{padding:6px 9px}}
+.tiles>.card{margin:0}

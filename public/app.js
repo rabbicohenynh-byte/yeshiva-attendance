@@ -105,13 +105,26 @@ function showPassword(forced) {
 }
 
 // ================================================================ navigation
-const VIEWS = [['today', 'Today'], ['enter', 'Take attendance'], ['scan', 'Scan'], ['review', 'Review'], ['print', 'Print sheets'], ['classes', 'Grades'],
-  ['students', 'Talmidim'], ['rebbeim', 'Rebbeim', 'staff'], ['reports', 'Reports'], ['import', 'Import', 'staff'], ['settings', 'Settings', 'admin']];
-const allowed = v => { const x = VIEWS.find(w => w[0] === v); return v === 'printrep' || v === 'password' || (x && (!x[2] || (x[2] === 'staff' ? isStaff() : isAdmin()))); };
+// Two areas: daily attendance, and Setup (office and administrators only) with its own menu.
+const DAILY = [['today', 'Today'], ['enter', 'Take attendance'], ['scan', 'Scan'], ['review', 'Review'], ['print', 'Print sheets'], ['reports', 'Reports'], ['students', 'Talmidim'], ['classes', 'My grades', 'notStaff']];
+const SETUP = [['setup', 'Overview'], ['classes', 'Grades'], ['rebbeim', 'Rebbeim'], ['logins', 'Logins', 'admin'], ['import', 'Import'], ['settings', 'Settings', 'admin']];
+const inSetup = v => isStaff() && SETUP.some(x => x[0] === v);
+function allowed(v) {
+  if (v === 'printrep' || v === 'password') return true;
+  const s = SETUP.find(x => x[0] === v);
+  if (s && isStaff()) return s[2] !== 'admin' || isAdmin();
+  const d = DAILY.find(x => x[0] === v);
+  return !!d && (d[2] !== 'notStaff' || !isStaff());
+}
 function chrome() {
   $('#top').hidden = false;
-  const cur = S.view === 'printrep' ? 'reports' : S.view;
-  $('#nav').innerHTML = VIEWS.filter(v => allowed(v[0])).map(([id, l]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${!oversees() && id === 'classes' ? 'My grades' : l}${id === 'review' && D.reviews ? `<span class="badge">${D.reviews}</span>` : ''}</a>`).join('');
+  const cur = S.view === 'printrep' ? 'reports' : S.view, setup = inSetup(S.view);
+  $('#top').classList.toggle('setup', setup);
+  $('.brand').textContent = setup ? '⚙ Setup' : '✓ Attendance';
+  $('.brand').dataset.go = setup ? 'setup' : 'today';
+  const mb = $('#modeBtn'); mb.hidden = !isStaff();
+  mb.textContent = setup ? '← Attendance' : '⚙ Setup'; mb.dataset.go = setup ? 'today' : 'setup';
+  $('#nav').innerHTML = (setup ? SETUP.filter(v => allowed(v[0])) : DAILY.filter(v => v[2] !== 'notStaff' || !isStaff())).map(([id, l]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${id === 'classes' && !isStaff() && oversees() ? 'Grades' : l}${id === 'review' && D.reviews ? `<span class="badge">${D.reviews}</span>` : ''}</a>`).join('');
   $('#meBtn').textContent = me().role === 'rebbe' && T(me().teacher_id) ? tn(T(me().teacher_id)) : me().name;
 }
 async function go(view, opts = {}) {
@@ -202,7 +215,7 @@ R.today = async () => {
   const pd = prevDay(day);
   const ho = list.map(x => x.s === 'PM' ? { x, when: 'This morning', line: classLine(x.c.id, 'AM', day) } : { x, when: `${fmt(pd)} afternoon`, line: classLine(x.c.id, 'PM', pd) });
   if (!activeClasses().length) return `<h1>Welcome</h1><div class="card"><h2>Getting started</h2><ol>
-    <li>${isStaff() ? '<a href="#rebbeim">Add your rebbeim</a> and give each one a login.' : 'Ask the office to add your grades.'}</li>
+    <li>${isStaff() ? 'Open <a href="#setup">⚙ Setup</a> (top right). <a href="#rebbeim">Add your rebbeim</a> and give each one a login.' : 'Ask the office to add your grades.'}</li>
     <li>${isStaff() ? '<a href="#classes">Add your grades</a> (or bring in a list on <a href="#import">Import</a>) and pick each grade\'s morning and afternoon rebbe.' : ''}</li>
     <li>${isStaff() ? 'Add talmidim on <a href="#students">Talmidim</a> or <a href="#import">Import</a>.' : ''}</li>
     <li>Print sheets, or take attendance on screen.</li></ol></div>`;
@@ -427,7 +440,7 @@ R.rebbeim = async () => {
   const f = (id, l, v, ph = '') => `<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v || '')}" placeholder="${ph}"></div>`;
   const loginOf = t => D.users.find(u => u.teacher_id === t.id && u.role === 'rebbe');
   return `<div class="row" style="align-items:center"><div><h1>Rebbeim</h1><p class="sub">Add each rebbe, tick the grades he teaches in the morning or afternoon, and give him a login. He sees only his own classes.</p></div><div class="f0"><button class="btn" data-tedit="new">Add a rebbe</button></div></div>
-  ${ui.secret ? `<div class="notice"><b>Login for ${esc(ui.secret.who)}</b><br>Username: <span class="secret">${esc(ui.secret.username)}</span> &nbsp; Temporary password: <span class="secret">${esc(ui.secret.temp_password)}</span><br><span class="small">Give these to him. He'll choose his own password the first time he signs in. This password is shown only once.</span> <button class="btn sm sec" data-act="hideSecret">Done</button></div>` : ''}
+  ${secretBox()}
   ${e ? `<form class="card" id="tForm" data-id="${e.id}"><h2>${e.id ? 'Edit ' + esc(tn(e)) : 'New rebbe'}</h2>
     <div class="row"><div class="f0" style="width:7em"><label for="tf_title">Title</label><input id="tf_title" value="${esc(e.title)}"></div>${f('tf_first', 'First name', e.first)}${f('tf_last', 'Last name', e.last)}</div>
     <div class="row">${f('tf_phone', 'Cell phone', e.phone, '(555) 123-4567')}${f('tf_email', 'Email', e.email)}</div>
@@ -440,7 +453,25 @@ R.rebbeim = async () => {
   <td>${u ? `${esc(u.username)}${u.active ? '' : ' <span class="small muted">(off)</span>'}` : isAdmin() ? `<button class="btn sm sec" data-mklogin="${t.id}">Make login</button>` : '<span class="muted">—</span>'}</td>
   <td><button class="btn sm sec" data-tedit="${t.id}">Edit</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">No rebbeim yet. Press "Add a rebbe".</td></tr>'}</tbody></table>
   ${D.teachers.some(t => !t.active) ? `<label class="in"><input type="checkbox" id="showOld" ${ui.showOld ? 'checked' : ''}> Show rebbeim no longer teaching</label>` : ''}</div>
-  ${isAdmin() ? logins() : ''}`;
+`;
+};
+const secretBox = () => (ui.secret ? `<div class="notice"><b>Login for ${esc(ui.secret.who)}</b><br>Username: <span class="secret">${esc(ui.secret.username)}</span> &nbsp; Temporary password: <span class="secret">${esc(ui.secret.temp_password)}</span><br><span class="small">Give these to them. They'll choose their own password the first time they sign in. This password is shown only once.</span> <button class="btn sm sec" data-act="hideSecret">Done</button></div>` : '');
+R.logins = async () => `<h1>Logins</h1><p class="sub">Everyone who can sign in. Rebbeim's logins are made on the Rebbeim page.</p>${secretBox()}${logins()}`;
+// Setup start page: everything that is set up once a year or now and then
+R.setup = async () => {
+  const cls = activeClasses(), reb = D.teachers.filter(t => t.active), kids = D.students.length;
+  const noLogin = reb.filter(t => !D.users.some(u => u.teacher_id === t.id && u.role === 'rebbe')).length;
+  const noRebbe = cls.filter(c => !c.am_teacher_id || !c.pm_teacher_id).length;
+  const tiles = [
+    ['classes', 'Grades', cls.length ? `${cls.map(c => c.name.replace(' Grade', '')).join(', ')}${noRebbe ? ` · <b>${noRebbe} missing a rebbe</b>` : ''}` : 'Add your grades', 'Morning and afternoon rebbe for each grade, moving talmidim, new school year'],
+    ['rebbeim', 'Rebbeim', `${reb.length} rebbeim${isAdmin() && noLogin ? ` · <b>${noLogin} without a login</b>` : ''}`, 'Names, phones, which grades they teach'],
+    isAdmin() && ['logins', 'Logins', (n => `${n} ${n === 1 ? 'person' : 'people'} can sign in`)(D.users.filter(u => u.active).length), 'Principals, office, administrators, new temporary passwords'],
+    ['import', 'Import', `${kids} talmidim now`, 'Bring in a talmidim list from Excel or CSV'],
+    isAdmin() && ['settings', 'Settings', esc(D.settings.year), 'Sections, late choices, school days, backup, delete'],
+  ].filter(Boolean);
+  return `<h1>Setup</h1><p class="sub">Things you set up once a year or now and then. Daily attendance is under <a href="#today">Attendance</a>.</p>
+  <div class="grid tiles">${tiles.map(([id, t, now, what]) => `<a class="card tile" href="#${id}"><h2>${t}</h2><div>${now}</div><div class="small muted">${what}</div></a>`).join('')}</div>
+  ${!cls.length || !reb.length ? `<div class="card"><h2>Getting started</h2><ol><li><a href="#rebbeim">Add your rebbeim</a> and give each one a login.</li><li><a href="#classes">Add your grades</a> and pick each grade's morning and afternoon rebbe.</li><li>Add talmidim on <a href="#import">Import</a> or Talmidim.</li><li>Go back to Attendance and print sheets.</li></ol></div>` : ''}`;
 };
 const gradesText = ids => !ids || !ids.length ? 'Whole school' : ids.map(id => C(id)?.name || '?').join(', ');
 function gradePicker(prefix, chosen) {

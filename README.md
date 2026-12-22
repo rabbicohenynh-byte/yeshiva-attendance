@@ -28,10 +28,10 @@ An attendance website for the yeshiva. It runs on Cloudflare's free plan at **ht
 | **Rebbe** | Sees only his own grades and talmidim; takes attendance only for his own session |
 
 - **Passwords** must be 8 or more characters. They are stored scrambled (PBKDF2) and never kept in plain text.
-- **Adding a principal:** Rebbeim page → **Add principal, office or admin login**, choose Principal and tick their grades (tick none for the whole school). **Change grades** changes it later.
+- **Adding a principal:** ⚙ Setup → Logins → **Add principal, office or admin login**, choose Principal and tick their grades (tick none for the whole school). **Change grades** changes it later.
 - **Temporary passwords:** a new login gets a temporary password, which is shown once. The person must choose their own password the first time they sign in.
 - **Lockout:** after 5 wrong passwords, the login is locked for 15 minutes.
-- **Forgotten passwords:** an administrator presses **New temporary password** on the Rebbeim page. Changing a password signs that person out on every device.
+- **Forgotten passwords:** an administrator presses **New temporary password** on ⚙ Setup → Logins. Changing a password signs that person out on every device.
 
 ## Putting it on Cloudflare (one time, on your computer)
 
@@ -74,6 +74,8 @@ npm run reset-password -- admin YourNewPassword
 ```
 
 ## Setting it up the first time
+
+The site has two areas. **Attendance** is for every day: Today, Take attendance, Scan, Review, Print sheets, Reports and Talmidim. **⚙ Setup** (button at the top right; office and administrators only) is for things you set up once a year or now and then: Grades, Rebbeim, Logins, Import and Settings. Rebbeim and principals never see Setup.
 
 1. **Settings:** set the yeshiva's name (printed on sheets), the school year, the section names and the school days.
 2. **Rebbeim:** press **Add a rebbe** for each rebbe. Fill in his name and cell phone and tick the grades he teaches in the morning or afternoon. Leave **Make a login for him** ticked, then give him the username and temporary password that appear.

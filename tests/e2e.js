@@ -143,6 +143,7 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   await r.waitForSelector('text=Before your session');
   const navs = await r.$$eval('#nav a', a => a.map(x => x.textContent));
   ok(!navs.some(n => /Rebbeim|Settings|Import/.test(n)), 'rebbe menu has no office pages: ' + navs.join(', '));
+  ok(await r.isHidden('#modeBtn'), 'rebbe has no Setup button');
   const sessions = await r.$$eval('h2:has-text("Sessions") + div tbody tr', t => t.map(x => x.textContent));
   ok(sessions.length === 2, 'rebbe sees only his 2 sessions');
   const res = await r.evaluate(async () => {
@@ -165,7 +166,8 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   for (const v of ['enter', 'students', 'reports', 'scan', 'rebbeim']) { await m.goto(BASE + '/#' + v); await m.waitForTimeout(400); const sw = await m.evaluate(() => document.documentElement.scrollWidth); if (sw > 392) console.log('  ! wide page on phone:', v, sw); }
   await m.goto(BASE + '/#today'); await m.waitForTimeout(400); await m.screenshot({ path: path.join(OUT, 'phone.png') });
   console.log('Principal login');
-  await p.goto(BASE + '/#rebbeim'); await p.click('[data-act=newUser]'); await p.waitForSelector('#userForm');
+  await p.goto(BASE + '/#today'); await p.click('#modeBtn'); await p.waitForSelector('a.tile'); ok((await p.$$eval('#nav a', a => a.map(x => x.textContent))).join() === 'Overview,Grades,Rebbeim,Logins,Import,Settings' && await p.isVisible('header.setup'), 'Setup area has its own menu');
+  ok(!(await p.$$eval('#nav a', a => a.map(x => x.textContent))).includes('Today'), 'setup menu has no attendance pages'); await p.click('a.tile:has-text("Logins")'); await p.click('[data-act=newUser]'); await p.waitForSelector('#userForm');
   await p.fill('#uf_name', 'Rabbi Principal'); await p.fill('#uf_user', 'principal10');
   await p.check('#userForm .ufG >> nth=1'); await p.click('#userForm button.btn'); await p.waitForSelector('.secret');
   const ppw = (await p.$$eval('.secret', e => e.map(x => x.textContent)))[1];
@@ -190,7 +192,7 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   ok(pres.att10 === 200 && pres.att9 === 403, 'principal takes attendance in any session of his grade only');
   ok(pres.edit10 === 200 && pres.edit9 === 403 && pres.moveOut === 403, 'principal edits talmidim only in his grade');
   ok(pres.teachers === 403 && pres.users === 403, 'principal cannot change rebbeim or logins');
-  await p.goto(BASE + '/#rebbeim'); await p.click('[data-ugedit]'); await p.uncheck('#ugForm .ugG >> nth=1'); await p.click('#ugForm button.btn:not(.sec)');
+  await p.goto(BASE + '/#logins'); await p.click('[data-ugedit]'); await p.uncheck('#ugForm .ugG >> nth=1'); await p.click('#ugForm button.btn:not(.sec)');
   await p.waitForSelector('td:has-text("Principal") >> text=Whole school'); ok(true, 'principal changed to whole school');
   const whole = await pr.evaluate(() => fetch('/api/boot').then(r => r.json()));
   ok(whole.classes.length === 2 && whole.students.length === 30, 'whole-school principal sees every grade');
