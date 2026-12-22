@@ -1,121 +1,115 @@
-# School Attendance — bubble sheets + scanning
+# Yeshiva Attendance
 
-A web app for taking attendance on paper bubble sheets, then scanning them in. You can scan from a copier or scanner in bulk, or take photos with an iPad or phone.
+An attendance website for the yeshiva. It runs on Cloudflare's free plan at **https://attendance.yeshivanh.workers.dev**, and everyone signs in with a username and password.
 
-## Quick start
+- **Classes and talmidim:** add classes, import talmidim from another program (Excel/CSV), move talmidim between classes, and move a whole class up to a new year with new rebbeim.
+- **Talmid information:** parents' phones, address, picture and medical information (allergies, medications, conditions, doctor, insurance, emergency instructions). There is also a printable emergency card.
+- **Rebbeim:** each class has a morning rebbe and an afternoon rebbe. Each rebbe gets his own login and sees only his own classes.
+- **Sections:** the morning is marked for Night Seder, Shachris and First Seder; the afternoon for Mincha and Second Seder. Each is marked Here, Absent or Late. The section names can be changed in Settings.
+- **Bubble sheets:** print sheets for all classes, for one rebbe, or a single replacement for a lost sheet. Each sheet has a code, so the scanner knows the class and day.
+- **Scanning:** scan the filled-in sheets in bulk on the copier (one PDF with many pages) or take pictures with a phone or iPad. Unclear marks go to **Review**, which shows a picture of the marks.
+- **Today page:** shows each rebbe who was absent or late in the previous rebbe's session.
+- **Reports:** a class grid by week, month or custom dates, and a spreadsheet download. **Print reports** prints daily reports for all rebbeim or the ones you pick, plus weekly, monthly or custom summaries.
+- **School days:** Sunday through Friday (change it in Settings).
 
+## Logins
+
+| Kind | Can do |
+|---|---|
+| **Administrator** | Everything, including logins, settings and backups |
+| **Office** | Everything except logins and settings |
+| **Rebbe** | Sees only his own classes and talmidim; takes attendance only for his own session |
+
+- **Passwords** must be 8 or more characters. They are stored scrambled (PBKDF2) and never kept in plain text.
+- **Temporary passwords:** a new login gets a temporary password, which is shown once. The person must choose their own password the first time they sign in.
+- **Lockout:** after 5 wrong passwords, the login is locked for 15 minutes.
+- **Forgotten passwords:** an administrator presses **New temporary password** on the Rebbeim page. Changing a password signs that person out on every device.
+
+## Putting it on Cloudflare (one time, on your computer)
+
+You need [Node.js](https://nodejs.org) (LTS) and a free Cloudflare account (the same one as the inventory site).
+
+1. Get the code:
+   ```bash
+   git clone https://github.com/rabbicohenynh-byte/yeshiva-attendance.git
+   ```
+2. Go into the folder and install what it needs:
+   ```bash
+   cd yeshiva-attendance
+   ```
+   ```bash
+   npm install
+   ```
+3. Sign in to Cloudflare (a browser window opens):
+   ```bash
+   npx wrangler login
+   ```
+4. Create the database and put the site online:
+   ```bash
+   npm run cloudflare:setup
+   ```
+   This creates a free D1 database called `attendance-db`, saves its id in `wrangler.jsonc`, and deploys. The site is then at **https://attendance.yeshivanh.workers.dev**.
+5. Commit the updated `wrangler.jsonc` so the database id is saved:
+   ```bash
+   git commit -am "Save database id" && git push
+   ```
+6. Open the site and sign in as **admin** / **admin123**. You will be asked to choose a new password right away.
+
+**After changes:** to put a newer version online later, run:
 ```bash
-pip install -r requirements.txt
-python app.py
+npm run deploy
 ```
 
-Open http://localhost:5000. The first visit asks you to create the admin account.
-Other devices on the school network (iPads, phones) use `http://<this-computer's-IP>:5000`.
+**Locked out of admin:** run this to set the admin password again (from the project folder, signed in to Cloudflare):
+```bash
+npm run reset-password -- admin YourNewPassword
+```
 
-To try it with sample data first, run `python demo_data.py` before `python app.py`, then sign in as **admin / password123**, or as a teacher: **smith / teacher123** (morning) or **ortiz / teacher123** (afternoon).
+## Setting it up the first time
 
-Run the tests: `python tests/test_omr.py && python tests/test_app.py && python tests/test_teachers_texts.py && python tests/test_seder.py && python tests/test_reports.py`
+1. **Settings:** set the yeshiva's name (printed on sheets), the school year, the section names and the school days.
+2. **Rebbeim:** press **Add a rebbe** for each rebbe. Fill in his name and cell phone and tick the classes he teaches in the morning or afternoon. Leave **Make a login for him** ticked, then give him the username and temporary password that appear.
+3. **Classes:** add each class (or let Import create them) and pick its morning and afternoon rebbe.
+4. **Import:** choose the Excel/CSV file from your old program. The columns are matched automatically; check them and press Import. Talmidim who are already in the site are updated instead of added twice.
+5. **Print sheets:** choose All classes, the first day, and how many days. Print at 100% (actual size).
 
-## Daily workflow
+## Scanning sheets
 
-1. **Print**: go to *Print*, choose a date (or a date range), pick all class periods or filter by teacher or period, and generate one PDF. Sheets are sorted by teacher so each teacher gets their own stack. A lost sheet can be reprinted from *Print → Reprint a lost sheet*, or printed fresh from the class page.
-2. **Teachers fill one bubble per student**. A blank row counts as Present by default; this is set per template.
-3. **Scan**:
-   - *Copier or scanner*: scan the whole stack to one PDF and upload it on the *Scan* page. Pages can be in any order and any rotation.
-   - *iPad or phone*: on the *Scan* page, tap **Take photo**. All 4 black corner squares must be in the photo.
-4. **Review**: if a row has two bubbles filled or a very faint mark, it goes to *Review* with a picture of that row. Tap the correct status there. Every other row is saved automatically.
+**Copier or scanner (a whole stack at once)**
+1. Put all the sheets in the document feeder. Any order and any class is fine.
+2. Choose **Scan to PDF** (or Scan to email, USB or folder). Black and white or gray, 200–300 dpi.
+3. On the **Scan** page, press **Choose files** and pick the PDF, or drag it onto the page. Every page is read and saved, and you get a list of who was absent or late.
 
-## How students are identified
+A website can't run the copier directly, so the copier saves a PDF and you upload it.
 
-Each page has a **QR code** that points to the exact roster printed on that page: the class, period, teacher, date, and the order of the students. That is how every row on a sheet is matched to one student. Each student also has a unique **Student ID**, which is printed on their row and in the QR code on their **ID badge** (*Students → ID badges*).
+**Phone or iPad**
+- On the Scan page, press **Use camera**, or choose several photos at once.
+- Lay the sheet flat with all four black corner squares in the picture. A sheet that is sideways or upside down is fine.
 
-The four **corner squares** let the scanner straighten tilted photos and pages scanned upside down.
+**Marking the sheets**
+- Fill in **A** (absent) or **L** (late) with a pencil or dark pen.
+- Leave the section blank if the talmid was here.
+- If two bubbles are filled, or a mark is very light, it goes to **Review** so someone can choose the right one.
 
-## Features
+## Moving the data over
 
-- **Classes**: import from CSV or Excel, or add them by hand. A class can have **several teachers, one per period**, and each period gets its own sheet and its own attendance.
-- **Assign and reassign students**: on the class page, select students to move or remove them. On a student's page, add, move or remove their classes.
-- **Change a whole class's grade or teacher**: *Class → Change grade / teacher / year*. You can edit the class in place, or copy it into a new school year with its students.
-- **Year-end rollover**: *School years* copies every class into next year at once. Grades are bumped automatically (K→1, 3→4…). You can rename classes or skip some, such as graduating classes.
-- **Templates per teacher**: daily or weekly (Mon–Fri on one page), your own bubble choices (up to 6), row height, an optional notes column, the instructions text, and what a blank row means. Set a template on a teacher, or override it for one class period.
-- **Student records**: photo, address, any number of parent, guardian or emergency contacts (phone, email, may-pick-up), allergies, conditions, medications, doctor, and emergency instructions. There is also a printable **emergency card**, and a ⚕️ flag next to the student's name everywhere.
-- **Import from another program**: CSV or Excel exports from systems like PowerSchool, Infinite Campus or Skyward. Columns are matched automatically and you can adjust the matches before importing. Photos can be uploaded in bulk as a ZIP with files named by student ID.
-- **Reports**: a class report (all periods or one, any date range, a per-day grid, CSV export), a per-student report (by period, with full history), a **chronic absence** list (10%+ absent), and a *Today* dashboard showing which periods haven't turned in attendance and who is absent, with parent phone numbers.
-- Online attendance entry, for when a sheet isn't available.
-- User accounts (admin and staff), and a full backup download as a ZIP.
+There are two ways to bring talmidim over from the old Python version or another program:
+- export a spreadsheet and use **Import**; or
+- download a backup from **Settings → Download backup** and keep it safe.
 
-## Teacher logins
+## Working on the code
 
-Go to *Teachers → Edit* and fill in **Username** and **Password** under "Teacher login", or use *Users* and choose the role **Teacher**. A teacher who signs in sees only:
-- their own classes and the students in them, including contacts and the emergency card (read-only)
-- their own sheets to print and scan, their review items, and reports for their classes
-- a **"Before your session"** box on the *Today* page showing who the previous teacher marked absent or tardy
-
-Teachers cannot edit rosters, students, templates, other teachers, imports or settings. Office **staff** see everything; **admins** can also manage users, school years, texts and backups. Anyone can change their own password by clicking their name at the top right.
-
-## Morning and afternoon teachers
-
-When you add a class, pick a **Morning teacher** and an **Afternoon teacher**. Each one gets their own sheet. On an existing class, set each row's **Session** to Morning or Afternoon. Class imports accept a `Session` column (Morning/Afternoon or AM/PM).
-
-## Sections: Night Seder, Shachris, First Seder / Mincha, Second Seder
-
-Morning teachers get one sheet per day with three sections: **Night Seder, Shachris, First Seder**. Afternoon teachers get two: **Mincha, Second Seder**. Each section has three bubbles: **H** = Here, **A** = Absent, **L** = Late. A blank section counts as Here; you can change that on the template.
-
-- This happens automatically for every class session marked Morning or Afternoon, using the templates *"Morning (Night Seder, Shachris, First Seder)"* and *"Afternoon (Mincha, Second Seder)"*.
-- To rename sections or add another, open *Templates*, choose the **Sections** layout, and list the names one per line (up to 6).
-- Every section is saved as its own mark, so reports, student pages and texts show exactly which seder a student missed. Online entry (*Enter*) shows one row of H/A/L buttons per section.
-- A database from an older version is upgraded automatically the first time the new version starts.
-
-## Reports by month, week or custom dates, and printing them
-
-- **Reports**: pick a class, then *This week*, *A month* (choose which month), *Last month* or *Custom dates*. You get a grid with one column per school day. A ✓ means the student was here for every section; otherwise you see the A/L letters (hover a letter to see which section).
-- **Reports → Print reports** makes a PDF for **all rebbeim** or the ones you tick. You can limit it to morning or afternoon, and choose **one day**, **a week (Sunday–Friday)**, **a month** or **custom dates**.
-  - *Daily reports*: one page per class for each school day, showing every talmid's mark in each section.
-  - *Summary*: one page per class for the whole range, with absences and lates per section, the attendance percentage, and the dates missed.
-  - Teachers who sign in can print only their own classes.
-- Sunday counts as a school day whenever attendance is taken that day.
-
-## Daily texts (admin → *Texts*)
-
-| When (adjustable) | Who gets it | What it says |
-|---|---|---|
-| 7:30 am | each **morning** teacher | who was absent, excused or tardy in their class during the **previous school day's afternoon** |
-| 12:15 pm | each **afternoon** teacher | who was absent, excused or tardy in their class **this morning** |
-| both | optional office numbers | the same, for every class |
-
-Example: `Afternoon update Mon 12/21 - this morning: 3A: Absent (1): Maya L.; Tardy (1): Liam S. 4B: morning attendance not turned in yet.`
-
-Setup:
-1. On each teacher, enter a mobile number and tick **Receives daily texts**.
-2. Create a Twilio account, buy a local number, and complete the **A2P 10DLC** registration (brand + campaign). This is a US carrier requirement and approval can take a few days to a few weeks. Describe the use as *"Internal staff notifications: daily attendance summaries to teachers who opted in."*
-3. Paste the Account SID, Auth Token and From number on the *Texts* page. Use **Send test** to try it.
-4. Leave **Live** off for a few days and compare the previews and log with what really happened. Then turn on **Live** and **Send automatically**.
-5. Add holidays to **No-school days**. Weekends are skipped automatically.
-
-The schedule runs inside the app, so the app must be running at those times. If you would rather use Windows Task Scheduler or cron, run `python notify.py morning` / `python notify.py afternoon` (add `--dry` to preview). Nobody is texted twice for the same day. Replies of STOP are handled by Twilio.
-
-**Privacy:** texts show *first name + last initial* by default. Texts go to personal phones, so consider getting teachers' written opt-in and checking your district's policy.
-
-## Running in the cloud
-
-The repository includes a `Dockerfile`, so any host that runs containers can run the app (Render, Railway, Fly.io, DigitalOcean, or a VPS). The important part is a **persistent disk** mounted at `/data`, which holds the database, photos and scans. Without one, your data is lost whenever the server restarts.
-
-Example on Render: *New → Web Service → connect this GitHub repo → Docker*. Then add a **Disk** mounted at `/data` (1 GB is plenty to start). This costs about $7/month for the service plus a few cents per GB for the disk.
-
-## Deployment notes
-
-- Data is stored in `data/` (a SQLite database, photos and scan images). Back up this folder, or use *Users → Download full backup*.
-- **Student medical and contact data is sensitive.** Run the app on the school network, or behind HTTPS if it is reachable from the internet, and give staff their own logins.
-- For many simultaneous users, run it with a production server, e.g. `pip install waitress && waitress-serve --port=5000 app:app`.
-
-## Files
-
-| File | Purpose |
+| Path | What it is |
 |---|---|
-| `app.py` | Web routes |
-| `models.py` | Database tables |
-| `layout.py` | Sheet geometry, shared by printing and scanning |
-| `sheets.py` | PDF generation for sheets and badges |
-| `omr.py` | Scanner: corner-marker alignment, QR reading, bubble reading |
-| `importer.py` | CSV/Excel import with column matching |
-| `notify.py` | Daily morning/afternoon texts (Twilio) and their scheduler |
+| `src/index.js` | The server (Cloudflare Worker, Hono): logins and all `/api` routes |
+| `src/auth.js` | Passwords and sessions |
+| `migrations/` | Database tables; the site creates them itself the first time it runs |
+| `public/app.js` | The website (one page) |
+| `public/layout.js` | Where everything sits on a printed sheet |
+| `public/scan.js` | Reads the sheets in the browser (QR code, corner squares, bubbles) |
+| `public/vendor/` | Libraries used in the browser (QR, PDF reader, spreadsheet reader) |
+| `python-version/` | The earlier Python/Flask version, kept for reference |
+
+To work on it locally:
+- `npm run dev` runs a test copy at http://localhost:8787 with its own test database.
+- `npm test` runs the full browser test: logins, import, printing, scanning a PDF and a phone photo, Review, reports, rebbe limits and lockout.
