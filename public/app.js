@@ -17,7 +17,7 @@ async function api(path, opts = {}) {
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== '/login') { D = null; showLogin(); throw new Error(j.error || 'Please sign in'); }
   if (r.status === 403 && j.must_change_password) { showPassword(true); throw new Error(j.error); }
-  if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status})`);
+  if (!r.ok) throw new Error(j.error || (r.status >= 500 ? `The server had a problem (${r.status}). Wait a few seconds and try again.` : `Something went wrong (${r.status})`));
   return j;
 }
 
@@ -78,16 +78,20 @@ function showLogin(msg) {
   ${msg ? `<div class="alert">${esc(msg)}</div>` : ''}<div class="acts" style="margin-top:16px"><button class="btn" style="width:100%">Sign in</button></div></form>
   <p class="small muted" style="margin-top:14px">Forgot your password? Ask the office to reset it.</p></div></div>`;
   $('#lu').focus();
+  fetch('/api/first-run').then(r => r.json()).then(j => {
+    if (j.first && $('#loginForm')) $('#loginForm').insertAdjacentHTML('beforebegin', `<div class="notice"><b>First time?</b> Sign in with username <b>admin</b> and password <b>admin123</b>. You'll then choose your own password.</div>`);
+  }).catch(() => {});
 }
+let lastPw = '';   // the password just typed at sign-in, so the "choose your password" screen doesn't ask for it again
 function showPassword(forced) {
   $('#top').hidden = !!forced;
   $('#app').innerHTML = `<div class="login"><div class="card"><h1>${forced ? 'Choose your password' : 'Change password'}</h1>
   <p class="sub">${forced ? 'You signed in with a temporary password. Pick your own to continue.' : 'At least 8 characters.'}</p>
-  <form id="pwForm"><label for="pc">${forced ? 'Temporary password' : 'Current password'}</label><input id="pc" type="password" autocomplete="current-password" required>
+  <form id="pwForm"><div ${forced && lastPw ? 'hidden' : ''}><label for="pc">${forced ? 'The password you just signed in with' : 'Current password'}</label><input id="pc" type="password" autocomplete="current-password" required value="${forced ? esc(lastPw) : ''}"></div>
   <label for="pn">New password (8+ characters)</label><input id="pn" type="password" autocomplete="new-password" minlength="8" required>
   <label for="pn2">New password again</label><input id="pn2" type="password" autocomplete="new-password" minlength="8" required>
-  <div class="acts" style="margin-top:16px"><button class="btn">Save password</button>${forced ? '<button class="btn sec" type="button" data-act="logout">Sign out</button>' : '<button class="btn sec" type="button" data-go="today">Cancel</button>'}</div></form></div></div>`;
-  $('#pc').focus();
+  <div id="pwErr"></div><div class="acts" style="margin-top:16px"><button class="btn">Save password</button>${forced ? '<button class="btn sec" type="button" data-act="logout">Sign out</button>' : '<button class="btn sec" type="button" data-go="today">Cancel</button>'}</div></form></div></div>`;
+  (forced && lastPw ? $('#pn') : $('#pc')).focus();
 }
 
 // ================================================================ navigation
@@ -558,10 +562,10 @@ document.addEventListener('submit', async e => {
   const f = e.target, v = id => (f.querySelector('#' + id)?.value || '').trim();
   const btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true;
   try {
-    if (f.id === 'loginForm') { await api('/login', { body: { username: v('lu'), password: $('#lp').value } }); await start(); return; }
+    if (f.id === 'loginForm') { lastPw = $('#lp').value; await api('/login', { body: { username: v('lu'), password: lastPw } }); await start(); return; }
     if (f.id === 'pwForm') {
       if ($('#pn').value !== $('#pn2').value) throw new Error("The two new passwords don't match.");
-      await api('/password', { body: { current: $('#pc').value, password: $('#pn').value } }); toast('Password saved.'); await start(); return;
+      await api('/password', { body: { current: $('#pc').value, password: $('#pn').value } }); lastPw = ''; toast('Password saved.'); await start(); return;
     }
     if (f.id === 'enterForm') {
       const [cid, sess] = f.dataset.key.split('|'), marks = {};
@@ -615,7 +619,7 @@ document.addEventListener('submit', async e => {
       toast('Settings saved.'); await refresh(); return;
     }
   } catch (err) {
-    if (f.id === 'loginForm') showLogin(err.message); else toast(err.message, true);
+    if (f.id === 'loginForm') showLogin(err.message); else if (f.id === 'pwForm') $('#pwErr').innerHTML = `<div class="alert" style="margin-top:12px">${esc(err.message)}</div>`; else toast(err.message, true);
   } finally { if (btn && document.body.contains(btn)) btn.disabled = false; }
 });
 

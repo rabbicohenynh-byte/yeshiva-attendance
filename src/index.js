@@ -67,6 +67,11 @@ api.post('/login', async c => {
   await log(c.env, u.username, 'sign in');
   return c.json(publicUser(u));
 });
+// Before anyone has signed in: lets the sign-in page show the starting username and password.
+api.get('/first-run', async c => {
+  const r = await get(c.env, "SELECT COUNT(*) AS n, SUM(CASE WHEN username = 'admin' AND must_change_password = 1 AND last_login IS NULL THEN 1 ELSE 0 END) AS fresh FROM users");
+  return c.json({ first: r.n === 1 && r.fresh === 1 });
+});
 api.post('/logout', c => { clearSession(c); return c.json({ ok: true }); });
 
 api.use('*', requireAuth);

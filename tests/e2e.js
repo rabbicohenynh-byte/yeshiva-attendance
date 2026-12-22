@@ -16,12 +16,14 @@ const day = (() => { const d = new Date(); while (d.getDay() === 6) d.setDate(d.
 
   console.log('Admin first sign-in');
   await p.goto(BASE);
+  await p.waitForSelector('.notice:has-text("admin123")'); ok(true, 'sign-in page shows the starting password');
   await p.fill('#lu', 'admin'); await p.fill('#lp', 'admin123'); await p.click('#loginForm button');
   await p.waitForSelector('#pwForm');
   ok(await p.isVisible('text=Choose your password'), 'temporary password must be changed');
-  await p.fill('#pc', 'admin123'); await p.fill('#pn', 'short'); await p.fill('#pn2', 'short'); await p.click('#pwForm button.btn:not(.sec)');
-  await p.waitForSelector('#pwForm');
-  await p.fill('#pc', 'admin123'); await p.fill('#pn', 'Gemara-2026!'); await p.fill('#pn2', 'Gemara-2026!'); await p.click('#pwForm button.btn:not(.sec)');
+  ok(!(await p.isVisible('#pc')), 'does not ask for the starting password again');
+  await p.fill('#pn', 'password1'); await p.fill('#pn2', 'password1'); await p.click('#pwForm button.btn:not(.sec)');
+  await p.waitForSelector('#pwErr .alert'); ok(true, 'short password refused with a message');
+  await p.fill('#pn', 'Gemara-2026!'); await p.fill('#pn2', 'Gemara-2026!'); await p.click('#pwForm button.btn:not(.sec)');
   await p.waitForSelector('text=Getting started');
   ok(true, 'admin signed in with own password');
 
@@ -130,7 +132,7 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   console.log('Rebbe login');
   const r = await (await b.newContext()).newPage(); r.on('pageerror', e => errs.push('rebbe: ' + e.message));
   await r.goto(BASE); await r.fill('#lu', klein.u); await r.fill('#lp', klein.pw); await r.click('#loginForm button');
-  await r.waitForSelector('#pwForm'); await r.fill('#pc', klein.pw); await r.fill('#pn', 'Chumash-5787'); await r.fill('#pn2', 'Chumash-5787'); await r.click('#pwForm button.btn:not(.sec)');
+  await r.waitForSelector('#pwForm'); await r.fill('#pn', 'Chumash-5787'); await r.fill('#pn2', 'Chumash-5787'); await r.click('#pwForm button.btn:not(.sec)');
   await r.waitForSelector('text=Before your session');
   const navs = await r.$$eval('#nav a', a => a.map(x => x.textContent));
   ok(!navs.some(n => /Rebbeim|Settings|Import/.test(n)), 'rebbe menu has no office pages: ' + navs.join(', '));

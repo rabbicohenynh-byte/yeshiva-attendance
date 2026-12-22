@@ -53,7 +53,7 @@ You need [Node.js](https://nodejs.org) (LTS) and a free Cloudflare account (the 
    ```bash
    git commit -am "Save database id" && git push
    ```
-6. Open the site and sign in as **admin** / **admin123**. You will be asked to choose a new password right away.
+6. Open the site. The sign-in page says what to type the first time: username **admin**, password **admin123**. Then choose your own password (8+ characters) on the next screen.
 
 **After changes:** to put a newer version online later, run:
 ```bash

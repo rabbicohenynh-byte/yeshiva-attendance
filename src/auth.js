@@ -4,7 +4,9 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { get, run, getSettings, setSetting } from './db.js';
 
 // ---------- Password hashing (PBKDF2 via Web Crypto; same format as the inventory site) ----------
-const ITER = 50000;
+// 10,000 rounds keeps each check to about 1-2 ms, so sign-in fits in the free plan's CPU limit
+// (wrong guesses are already limited by the 5-tries lockout). Older hashes keep their own round count.
+const ITER = 10000;
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function derive(password, salt, iter) {
@@ -79,8 +81,9 @@ export async function ensureAdmin(env) {
   if (adminChecked) return;
   const n = (await get(env, "SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")).n;
   if (n === 0) {
-    await run(env, "INSERT INTO users (name, username, password_hash, role, must_change_password) VALUES ('Administrator','admin',?,'admin',1)",
-      await hashPassword(env.ADMIN_PASSWORD || 'admin123'));
+    // Ready-made hash of "admin123", so the first page load does no password work.
+    const hash = env.ADMIN_PASSWORD ? await hashPassword(env.ADMIN_PASSWORD) : 'pbkdf2$10000$v/yTTFcqqd4yoi+Z/PeqLA==$1QwWCLHAtJjEqc0pt96mFQuCcEzmgWFphJkD5noN+K0=';
+    await run(env, "INSERT OR IGNORE INTO users (name, username, password_hash, role, must_change_password) VALUES ('Administrator','admin',?,'admin',1)", hash);
   }
   adminChecked = true;
 }

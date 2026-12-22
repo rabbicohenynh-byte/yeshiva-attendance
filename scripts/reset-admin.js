@@ -25,7 +25,7 @@ if (!found && username.toLowerCase() !== 'admin') { console.log(`No login named 
 
 // Same format the site uses: pbkdf2$iterations$salt$hash
 const salt = crypto.randomBytes(16);
-const hash = `pbkdf2$50000$${salt.toString('base64')}$${crypto.pbkdf2Sync(password, salt, 50000, 32, 'sha256').toString('base64')}`;
+const hash = `pbkdf2$10000$${salt.toString('base64')}$${crypto.pbkdf2Sync(password, salt, 10000, 32, 'sha256').toString('base64')}`;
 const sql = found
   ? `UPDATE users SET password_hash = '${hash}', must_change_password = 0, failed_logins = 0, locked_until = NULL, active = 1, token_version = token_version + 1 WHERE username = '${username}' COLLATE NOCASE;`
   : `INSERT INTO users (name, username, password_hash, role) VALUES ('Administrator', 'admin', '${hash}', 'admin');`;
