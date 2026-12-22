@@ -8,7 +8,7 @@ An attendance website for the yeshiva. It runs on Cloudflare's free plan at **ht
 - **Sections:** the morning is marked for Maariv, Night Seder, Shachris and First Seder; the afternoon for Mincha and Second Seder. Each is marked Here, Absent or Late. Late has its own choices per section, which print as bubbles in a Late box on the sheet:
   - Shachris: After Borchu · After S"E
   - First Seder: After 10 · 10:30 · After 11
-  - Second Seder: 5 · 10 · 15 · 30+ minutes
+  - Second Seder: 10 · 15 · 20+ minutes
   - Maariv, Night Seder, Mincha: one plain Late bubble
 
   Section names and late choices can be changed in Settings.

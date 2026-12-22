@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS = {
     'Shachris': ['After Borchu', 'After S"E'],
     'First Seder': ['After 10', '10:30', 'After 11'],
     'Mincha': [],
-    'Second Seder': ['5 min', '10 min', '15 min', '30+ min'],
+    'Second Seder': ['10 min', '15 min', '20+ min'],
   }),
 };
 async function settings(env) {
@@ -41,6 +41,8 @@ async function settings(env) {
   for (const k of ['am_sections', 'pm_sections', 'school_days', 'late_options']) { try { s[k] = JSON.parse(s[k]); } catch { s[k] = JSON.parse(DEFAULT_SETTINGS[k]); } }
   // Sites set up before Maariv was added: if the morning list is still the old standard one, add Maariv.
   if (JSON.stringify(s.am_sections) === JSON.stringify(['Night Seder', 'Shachris', 'First Seder'])) s.am_sections = ['Maariv', ...s.am_sections];
+  // Second Seder used to default to 5/10/15/30+; if it was saved that way, use the new 10/15/20+.
+  if (JSON.stringify(s.late_options['Second Seder']) === JSON.stringify(['5 min', '10 min', '15 min', '30+ min'])) s.late_options = { ...s.late_options, 'Second Seder': ['10 min', '15 min', '20+ min'] };
   if (!s.year) { const d = new Date(); const y = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; s.year = `${y}-${y + 1}`; }
   return s;
 }
