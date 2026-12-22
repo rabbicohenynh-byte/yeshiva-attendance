@@ -403,6 +403,17 @@ api.post('/reviews/:id', async c => {
 });
 
 // ---------------------------------------------------------------- backup (admin)
+// Erase every talmid (and unclear marks waiting in Review). Optionally also all attendance and printed-sheet records.
+api.post('/students/delete-all', onlyAdmin, async c => {
+  const b = await body(c);
+  if (b.confirm !== 'DELETE') return bad(c, 'Type DELETE to confirm.');
+  const n = (await get(c.env, 'SELECT COUNT(*) AS n FROM students')).n;
+  const st = [stmt(c.env, 'DELETE FROM reviews'), stmt(c.env, 'DELETE FROM students')];
+  if (b.attendance) st.push(stmt(c.env, 'DELETE FROM attendance'), stmt(c.env, 'DELETE FROM sheets'));
+  await batch(c.env, st);
+  await log(c.env, c.get('user').username, 'deleted all talmidim', `${n} talmidim${b.attendance ? ' and all attendance' : ''}`);
+  return c.json({ deleted: n });
+});
 api.get('/backup', onlyAdmin, async c => {
   const out = { made: new Date().toISOString() };
   for (const t of ['settings', 'teachers', 'classes', 'students', 'attendance', 'sheets']) out[t] = await all(c.env, `SELECT * FROM ${t}`);

@@ -159,6 +159,12 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   await m.goto(BASE); await m.fill('#lu', 'admin'); await m.fill('#lp', 'Gemara-2026!'); await m.click('#loginForm button'); await m.waitForSelector('text=Before your session');
   for (const v of ['enter', 'students', 'reports', 'scan', 'rebbeim']) { await m.goto(BASE + '/#' + v); await m.waitForTimeout(400); const sw = await m.evaluate(() => document.documentElement.scrollWidth); if (sw > 392) console.log('  ! wide page on phone:', v, sw); }
   await m.goto(BASE + '/#today'); await m.waitForTimeout(400); await m.screenshot({ path: path.join(OUT, 'phone.png') });
+  console.log('Delete all talmidim');
+  await m.goto(BASE + '/#settings'); await m.waitForSelector('[data-act=deleteAll]');
+  await m.click('[data-act=deleteAll]'); await m.waitForSelector('text=Type DELETE in the box'); ok(true, 'needs DELETE typed first');
+  await m.fill('#delConfirm', 'delete'); await m.click('[data-act=deleteAll]'); await m.waitForSelector('text=Deleted 30 talmidim');
+  const after = await m.evaluate(() => fetch('/api/boot').then(r => r.json()));
+  ok(after.students.length === 0 && after.classes.length === 2, 'all talmidim gone, classes kept');
   ok(!errs.length, 'no script errors ' + errs.join(' | '));
   console.log('ALL PASSED. Screenshots in', OUT);
   await b.close();

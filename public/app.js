@@ -551,6 +551,9 @@ R.settings = async () => {
   <label>School days</label><div>${days.map((d, i) => `<label class="in"><input type="checkbox" class="sday" value="${i}" ${s.school_days.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
   <p class="small muted">Changing section names affects new sheets. Attendance already taken keeps the old names.</p><div class="acts"><button class="btn">Save settings</button></div></form>
   <div class="card"><h2>Backup</h2><p>Download everything (talmidim, classes, rebbeim, attendance) as one file. Keep a copy now and then.</p><a class="btn sec" href="/api/backup">Download backup</a></div>
+  <div class="card" style="border-color:var(--bad)"><h2>Delete all talmidim</h2><p>Erases every talmid with their contacts, medical information and pictures. Classes, rebbeim and logins stay. <b>This can't be undone</b>, so download a backup first.</p>
+  <label class="in"><input type="checkbox" id="delAtt"> Also erase all attendance already taken (and printed-sheet records)</label>
+  <div class="row" style="margin-top:8px"><div><label for="delConfirm">Type DELETE to confirm</label><input id="delConfirm" autocomplete="off" autocapitalize="characters"></div><div class="f0"><button class="btn danger" type="button" data-act="deleteAll">Delete all talmidim</button></div></div></div>
   <div class="card"><h2>Activity</h2><button class="btn sec" data-act="showLog">Show recent sign-ins and changes</button><div id="logOut"></div></div>`;
 };
 
@@ -695,6 +698,11 @@ document.addEventListener('click', async e => {
     if (d.act === 'newUser') { ui.newUser = !ui.newUser; return refresh(); }
     if (d.reset) { const u = D.users.find(x => x.id === Number(d.reset)); const r = await api(`/users/${d.reset}/reset`, { body: {} }); ui.secret = { who: u.name, username: r.username, temp_password: r.temp_password }; await reboot(); await refresh(); window.scrollTo(0, 0); return; }
     if (d.uactive) { const [id, a] = d.uactive.split('|').map(Number), u = D.users.find(x => x.id === id); await api('/users', { body: { ...u, active: !!a } }); await reboot(); return refresh(); }
+    if (d.act === 'deleteAll') {
+      if ($('#delConfirm').value.trim().toUpperCase() !== 'DELETE') throw new Error('Type DELETE in the box to confirm.');
+      const r = await api('/students/delete-all', { body: { confirm: 'DELETE', attendance: $('#delAtt').checked } });
+      forget(); ui.student = null; await reboot(); toast(`Deleted ${r.deleted} talmidim.`); return refresh();
+    }
     if (d.act === 'impCancel') { ui.imp = null; return refresh(); }
     if (d.act === 'showLog') { const rows = await api('/log'); $('#logOut').innerHTML = `<div class="tw"><table><tbody>${rows.map(r => `<tr><td class="small" style="white-space:nowrap">${esc(r.at)} UTC</td><td>${esc(r.who)}</td><td>${esc(r.action)}</td><td class="small muted">${esc(r.detail)}</td></tr>`).join('')}</tbody></table></div>`; return; }
   } catch (err) { toast(err.message, true); b.disabled = false; }
