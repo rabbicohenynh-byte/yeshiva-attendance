@@ -1,0 +1,187 @@
+<title>Menu layout options</title>
+<meta name="claude:search" content="Three mockups of how an attendance website could separate daily attendance pages (Today, Take attendance, Scan, Review, Reports) from setup pages (Grades, Rebbeim, Logins, Import, Settings). Each option shows a desktop window and a phone screen you can click through. Like comparing navigation designs side by side.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{color-scheme:light;--bg:#f6f7f9;--card:#fff;--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--accent:#2b59c3;--accent2:#e8eefc;--ok:#137333;--okbg:#e6f4ea;--bad:#b3261e;--badbg:#fce8e6;--warnbg:#fef3e0;--warn:#a15c00;--top:#1d2433;--setup:#3b3f4a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9ecf1;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:28px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.08;margin:0 0 8px}
+.lead{color:var(--muted);margin:0 0 20px;max-width:70ch}
+.pick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.pick button{font:inherit;font-weight:700;border:2px solid var(--ink);background:#fff;color:var(--ink);border-radius:999px;padding:9px 18px;cursor:pointer;min-height:44px}
+.pick button[aria-pressed=true]{background:var(--ink);color:#fff}
+.pick button:focus-visible,.win button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.about{background:#fff;border-radius:12px;padding:16px 18px;margin-bottom:18px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:18px}
+.about h2{margin:0 0 4px;font-size:21px}.about p{margin:0;color:var(--muted)}
+.about ul{margin:0;padding-left:18px;font-size:14px}.about b.g{color:var(--ok)}.about b.r{color:var(--bad)}
+@media(max-width:860px){.about{grid-template-columns:minmax(0,1fr)}}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media(max-width:980px){.stage{grid-template-columns:minmax(0,1fr)}.phone{margin:0 auto}}
+.win{background:var(--bg);border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(20,30,50,.18);border:1px solid #d5dae2}
+.bar{height:30px;background:#dfe3ea;display:flex;align-items:center;gap:6px;padding:0 12px}.bar i{width:10px;height:10px;border-radius:50%;background:#c4cad4}
+.cap{font-size:13px;color:var(--muted);margin:8px 2px 0}
+.phone{width:300px;background:#111;border-radius:38px;padding:12px;box-shadow:0 18px 50px rgba(20,30,50,.25)}
+.screen{background:var(--bg);border-radius:28px;overflow:hidden;height:600px;display:flex;flex-direction:column;position:relative}
+.notch{height:22px;background:var(--top);display:flex;justify-content:center}.notch i{width:90px;height:16px;background:#111;border-radius:0 0 12px 12px}
+/* app pieces */
+.hd{background:var(--top);color:#fff;display:flex;align-items:center;gap:4px;padding:0 14px;min-height:46px;flex-wrap:wrap}
+.brand{font-weight:700;margin-right:10px;white-space:nowrap}
+.nav{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}
+.nav button,.side button,.tabs button,.sub button{font:inherit;background:none;border:0;cursor:pointer;white-space:nowrap}
+.nav button{color:#cfd6e4;padding:13px 10px;border-radius:6px;font-size:14px}
+.nav button[aria-current=page]{color:#fff;background:rgba(255,255,255,.1)}
+.gear{font:inherit;font-size:13px;border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:7px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.gear[aria-pressed=true]{background:#fff;color:var(--top)}
+.me{color:#cfd6e4;font-size:13px;white-space:nowrap;margin-left:8px}
+.setupbar{background:#fff3d6;color:#5c4400;font-size:13px;padding:8px 14px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #ecd9a6;flex-wrap:wrap}
+.setupbar b{font-weight:800}
+.setupbar button{font:inherit;font-size:13px;background:#5c4400;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer}
+.sub{display:flex;gap:4px;padding:10px 14px 0;flex-wrap:wrap}
+.sub button{padding:7px 12px;border-radius:7px;font-size:14px;color:var(--ink);border:1px solid var(--line);background:#fff}
+.sub button[aria-current=page]{background:var(--accent);border-color:var(--accent);color:#fff}
+.body2{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:420px}
+.side{background:#fff;border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:1px}
+.side h4{margin:12px 8px 4px;font-size:12px;color:var(--muted);font-weight:700}
+.side h4:first-child{margin-top:2px}
+.side button{text-align:left;padding:8px 10px;border-radius:7px;font-size:14px;color:var(--ink);display:flex;gap:8px;align-items:center}
+.side button[aria-current=page]{background:var(--accent2);color:var(--accent);font-weight:700}
+.side .setupgrp{margin-top:auto;border-top:1px solid var(--line);padding-top:4px}
+.side svg,.tabs svg{width:17px;height:17px;flex:none}
+.main{padding:16px 18px;min-height:380px}
+.main h3{margin:0 0 2px;font-size:22px}.main .s{color:var(--muted);font-size:13px;margin-bottom:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card .k{font-size:12px;color:var(--muted)}.card .v{font-size:24px;font-weight:700}
+.rows{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rows div{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.rows div:last-child{border:0}
+.pill{font-size:12px;font-weight:700;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.p-ok{background:var(--okbg);color:var(--ok)}.p-bad{background:var(--badbg);color:var(--bad)}.p-w{background:var(--warnbg);color:var(--warn)}
+.setupmain{background:#fffdf6}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile b{display:block}.tile span{font-size:13px;color:var(--muted)}
+/* phone */
+.pmain{flex:1;overflow:auto;padding:12px}
+.pmain h3{font-size:20px}
+.pmain .grid4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#fff;border-top:1px solid var(--line);padding:4px 2px 10px}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--muted);padding:6px 0}
+.tabs button[aria-current=page]{color:var(--accent);font-weight:700}
+.phd{background:var(--top);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-weight:700}
+.phd .gear{padding:4px 9px}
+.pnav{background:var(--top);display:flex;overflow-x:auto;scrollbar-width:none;padding:0 6px}
+.pnav button,.nav button{flex:none}
+.pnav button{font:inherit;font-size:13px;color:#cfd6e4;background:none;border:0;padding:10px 9px;white-space:nowrap;cursor:pointer}
+.pnav button[aria-current=page]{color:#fff;box-shadow:inset 0 -2px #fff}
+.drawer{position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;justify-content:flex-end}
+.drawer>div{background:#fff;width:78%;height:100%;padding:16px 10px}
+.drawer h4{margin:12px 8px 4px;font-size:12px;color:var(--muted)}
+.drawer button{display:block;width:100%;text-align:left;font:inherit;font-size:15px;background:none;border:0;padding:10px;border-radius:8px;cursor:pointer}
+.drawer button[aria-current=page]{background:var(--accent2);color:var(--accent);font-weight:700}
+.small{font-size:12px;color:var(--muted)}
+</style>
+
+<div class="band">
+  <h1>Keeping setup apart from attendance</h1>
+  <p class="lead">Three ways to split the menu. The daily pages (Today, Take attendance, Scan, Review, Print sheets, Reports, Talmidim) stay up front. The setup pages (Grades, Rebbeim, Logins, Import, Settings) move out of the way. Pick an option, then click around the computer and phone screens. Rebbeim never see the setup part at all.</p>
+  <div class="pick" role="group" aria-label="Choose an option">
+    <button id="o1" aria-pressed="true" data-opt="1">Option 1 · Setup button</button>
+    <button id="o2" aria-pressed="false" data-opt="2">Option 2 · Side menu in two groups</button>
+    <button id="o3" aria-pressed="false" data-opt="3">Option 3 · Separate Setup area</button>
+  </div>
+  <div class="about" id="about"></div>
+  <div class="stage">
+    <div><div class="win"><div class="bar"><i></i><i></i><i></i></div><div id="desk"></div></div><p class="cap">On a computer. Sample numbers.</p></div>
+    <div><div class="phone"><div class="screen" id="phone"></div></div><p class="cap" style="text-align:center">On a phone</p></div>
+  </div>
+</div>
+
+<script>
+{
+const DAILY = ['Today', 'Take attendance', 'Scan', 'Review', 'Print sheets', 'Reports', 'Talmidim'];
+const SETUP = ['Grades', 'Rebbeim', 'Logins', 'Import', 'Settings'];
+const ICON = {
+  'Today': '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2"/>',
+  'Take attendance': '<path d="M5 12l4 4 10-10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  'Scan': '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M4 12h16" fill="none" stroke="currentColor" stroke-width="2"/>',
+  'Review': '<circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2"/>',
+  'Print sheets': '<path d="M7 9V4h10v5M6 17H4v-7h16v7h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2"/>',
+  'Reports': '<path d="M5 20V10M12 20V4M19 20v-7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  'Talmidim': '<circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6" fill="none" stroke="currentColor" stroke-width="2"/>',
+  'More': '<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>',
+  'Setup': '<circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2"/>',
+};
+const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${ICON[n] || ICON.Setup}</svg>`;
+const ABOUT = {
+  1: ['Setup button', 'The top bar shows only the daily pages. A <b>Setup</b> button on the right switches the bar to the setup pages, with a yellow strip so it is clear you are in setup. <b>Back to attendance</b> returns.', ['Smallest change from today', 'Top bar stays short and clean'], ['Setup is one extra click away']],
+  2: ['Side menu in two groups', 'A menu down the left side with two groups: <b>Attendance</b> on top and <b>Setup</b> at the bottom, a little apart. On a phone, the daily pages are tabs along the bottom, like an app, and setup is under <b>More</b>.', ['Everything visible at once, clearly grouped', 'Phone feels like a real app'], ['Takes some width on a computer']],
+  3: ['Separate Setup area', 'Setup is its own area, like a back office. The <b>Setup</b> button opens a page of tiles (Grades, Rebbeim, Logins, Import, Settings) with its own sub-menu. The attendance part never shows setup items.', ['Cleanest attendance screens', 'Good for the office: a start page for setup work'], ['Two separate places to know about']],
+};
+let opt = 1, page = 'Today', drawer = false;
+const cur = n => (n === page ? 'aria-current="page"' : '');
+const isSetup = () => SETUP.includes(page);
+
+function content(phone) {
+  if (page === 'Setup home') return `<h3>Setup</h3><div class="s">Things you set up once a year or now and then.</div><div class="tiles">${[['Grades', '9th–12th · rebbeim for each'], ['Rebbeim', '14 rebbeim · logins'], ['Logins', 'Office, principals, admins'], ['Import', 'Bring in a talmidim list'], ['Settings', 'Sections, late choices, school days']].map(([t, s]) => `<button class="tile" data-go="${t}" style="text-align:left;font:inherit;cursor:pointer"><b>${t}</b><span>${s}</span></button>`).join('')}</div>`;
+  if (isSetup()) {
+    const body = { Grades: [['9th Grade', 'R. Gold · R. Klein'], ['10th Grade', 'R. Stern · R. Weiss'], ['11th Grade', 'R. Katz · R. Roth']], Rebbeim: [['Rabbi Avi Gold', '9th morning'], ['Rabbi Dov Klein', '9th afternoon'], ['Rabbi S. Stern', '10th morning']], Logins: [['admin', 'Administrator'], ['principal', 'Principal · whole school'], ['office1', 'Office']], Import: [['Choose Excel or CSV file', '']], Settings: [['Morning sections', 'Maariv, Night Seder, Shachris, First Seder'], ['Late choices', 'Shachris: After Borchu, After S"E'], ['School days', 'Sunday–Friday']] }[page];
+    return `<h3>${page}</h3><div class="s">Setup</div><div class="rows">${body.map(([a, b]) => `<div><span>${a}</span><span class="small">${b}</span></div>`).join('')}</div>`;
+  }
+  if (page === 'Today') return `<h3>Today</h3><div class="s">Tuesday, December 22</div><div class="grid4"><div class="card"><div class="k">Talmidim</div><div class="v">112</div></div><div class="card"><div class="k">Turned in</div><div class="v">6 / 8</div></div><div class="card"><div class="k">Absent</div><div class="v" style="color:var(--bad)">5</div></div><div class="card"><div class="k">Review</div><div class="v">2</div></div></div>
+    <div class="rows"><div><b>9th Grade · Morning</b><span class="pill p-bad">2 absent</span></div><div><b>9th Grade · Afternoon</b><span class="pill p-w">1 late</span></div><div><b>10th Grade · Morning</b><span class="pill p-ok">all here</span></div>${phone ? '' : '<div><b>10th Grade · Afternoon</b><span class="pill">not turned in</span></div>'}</div>`;
+  return `<h3>${page}</h3><div class="s">Daily attendance</div><div class="rows"><div><span>Berger, Yosef</span><span class="pill p-w">After Borchu</span></div><div><span>Cohen, Moshe</span><span class="pill p-bad">Absent</span></div><div><span>Adler, Avraham</span><span class="pill p-ok">Here</span></div></div>`;
+}
+
+function desk() {
+  if (opt === 1) {
+    const list = isSetup() ? SETUP : DAILY;
+    return `<div class="hd"><span class="brand">✓ Attendance</span><div class="nav">${list.map(n => `<button data-go="${n}" ${cur(n)}>${n}</button>`).join('')}</div><button class="gear" data-go="${isSetup() ? 'Today' : 'Grades'}" aria-pressed="${isSetup()}">${isSetup() ? '← Attendance' : '⚙ Setup'}</button><span class="me">Admin</span></div>
+      ${isSetup() ? '<div class="setupbar"><b>Setup</b> Changes here affect the whole yeshiva. <button data-go="Today">Back to attendance</button></div>' : ''}<div class="main ${isSetup() ? 'setupmain' : ''}">${content()}</div>`;
+  }
+  if (opt === 2) return `<div class="hd"><span class="brand">✓ Attendance</span><span style="flex:1"></span><span class="me">Admin</span></div>
+    <div class="body2"><div class="side"><h4>Attendance</h4>${DAILY.map(n => `<button data-go="${n}" ${cur(n)}>${ic(n)}${n}</button>`).join('')}<div class="setupgrp"><h4>Setup</h4>${SETUP.map(n => `<button data-go="${n}" ${cur(n)}>${ic('Setup')}${n}</button>`).join('')}</div></div><div class="main ${isSetup() ? 'setupmain' : ''}">${content()}</div></div>`;
+  const inSetup = isSetup() || page === 'Setup home';
+  return `<div class="hd" style="${inSetup ? 'background:var(--setup)' : ''}"><span class="brand">${inSetup ? '⚙ Setup' : '✓ Attendance'}</span><div class="nav">${inSetup ? '' : DAILY.map(n => `<button data-go="${n}" ${cur(n)}>${n}</button>`).join('')}</div><button class="gear" data-go="${inSetup ? 'Today' : 'Setup home'}">${inSetup ? '← Back to attendance' : '⚙ Setup'}</button><span class="me">Admin</span></div>
+    ${inSetup ? `<div class="sub"><button data-go="Setup home" ${cur('Setup home')}>Overview</button>${SETUP.map(n => `<button data-go="${n}" ${cur(n)}>${n}</button>`).join('')}</div>` : ''}<div class="main ${inSetup ? 'setupmain' : ''}">${content()}</div>`;
+}
+
+function phone() {
+  let o = '<div class="notch"><i></i></div>';
+  if (opt === 2) {
+    const tabs = ['Today', 'Take attendance', 'Scan', 'Reports', 'More'];
+    const label = n => ({ 'Take attendance': 'Attendance' }[n] || n);
+    o += `<div class="phd"><span>✓ Attendance</span></div><div class="pmain">${content(true)}</div>
+      <div class="tabs">${tabs.map(n => `<button data-go="${n === 'More' ? '__more' : n}" ${n === 'More' ? (drawer || (!tabs.includes(page)) ? 'aria-current="page"' : '') : cur(n)}>${ic(n)}${label(n)}</button>`).join('')}</div>`;
+    if (drawer) o += `<div class="drawer" data-go="__close"><div><h4>More</h4>${['Review', 'Print sheets', 'Talmidim'].map(n => `<button data-go="${n}" ${cur(n)}>${n}</button>`).join('')}<h4>Setup</h4>${SETUP.map(n => `<button data-go="${n}" ${cur(n)}>${n}</button>`).join('')}</div></div>`;
+    return o;
+  }
+  const inSetup = isSetup() || page === 'Setup home';
+  const list = inSetup ? (opt === 3 ? ['Setup home', ...SETUP] : SETUP) : DAILY;
+  o += `<div class="phd" style="${opt === 3 && inSetup ? 'background:var(--setup)' : ''}"><span>${inSetup && opt === 3 ? '⚙ Setup' : '✓ Attendance'}</span><button class="gear" data-go="${inSetup ? 'Today' : opt === 3 ? 'Setup home' : 'Grades'}">${inSetup ? '← Back' : '⚙ Setup'}</button></div>
+    <div class="pnav" style="${opt === 3 && inSetup ? 'background:var(--setup)' : ''}">${list.map(n => `<button data-go="${n}" ${cur(n)}>${n === 'Setup home' ? 'Overview' : n}</button>`).join('')}</div>
+    ${opt === 1 && inSetup ? '<div class="setupbar"><b>Setup</b> for the whole yeshiva</div>' : ''}<div class="pmain">${content(true)}</div>`;
+  return o;
+}
+
+function draw() {
+  const a = ABOUT[opt];
+  document.getElementById('about').innerHTML = `<div><h2>${a[0]}</h2><p>${a[1]}</p></div><div><ul>${a[2].map(x => `<li><b class="g">+</b> ${x}</li>`).join('')}</ul></div><div><ul>${a[3].map(x => `<li><b class="r">−</b> ${x}</li>`).join('')}</ul></div>`;
+  document.getElementById('desk').innerHTML = desk();
+  document.getElementById('phone').innerHTML = phone();
+  document.querySelectorAll('.pick button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.opt) === opt)));
+}
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-opt]');
+  if (p) { opt = Number(p.dataset.opt); page = 'Today'; drawer = false; return draw(); }
+  const g = e.target.closest('[data-go]');
+  if (!g) return;
+  const to = g.dataset.go;
+  if (to === '__more') { drawer = !drawer; return draw(); }
+  if (to === '__close') { if (e.target === g) { drawer = false; draw(); } return; }
+  page = to === 'Setup home' && opt !== 3 ? 'Grades' : to; drawer = false; draw();
+});
+draw();
+}
+</script>
