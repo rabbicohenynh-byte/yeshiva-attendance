@@ -54,7 +54,7 @@ export const clearSession = c => deleteCookie(c, 'att_token', { path: '/' });
 
 export function publicUser(u) {
   return { id: u.id, name: u.name, username: u.username, role: u.role, teacher_id: u.teacher_id, active: !!u.active,
-    must_change_password: !!u.must_change_password, last_login: u.last_login, created_at: u.created_at };
+    must_change_password: !!u.must_change_password, last_login: u.last_login, created_at: u.created_at, grades: gradeIds(u) };
 }
 
 export async function requireAuth(c, next) {
@@ -72,6 +72,9 @@ export async function requireAuth(c, next) {
 }
 
 export const staff = u => u.role === 'admin' || u.role === 'office';
+// Grades a principal oversees (list of class ids); empty = the whole school.
+export function gradeIds(u) { try { const g = typeof u.grades === 'string' ? JSON.parse(u.grades || '[]') : u.grades; return Array.isArray(g) ? g.map(Number).filter(Boolean) : []; } catch { return []; } }
+export const onlyStaffOrPrincipal = async (c, next) => (staff(c.get('user')) || c.get('user').role === 'principal' ? next() : c.json({ error: 'Only the office or a principal can do that' }, 403));
 export const onlyAdmin = async (c, next) => (c.get('user').role === 'admin' ? next() : c.json({ error: 'Only the administrator can do that' }, 403));
 export const onlyStaff = async (c, next) => (staff(c.get('user')) ? next() : c.json({ error: 'Only the office can do that' }, 403));
 

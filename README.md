@@ -18,9 +18,11 @@ An attendance website for the yeshiva. It runs on Cloudflare's free plan at **ht
 |---|---|
 | **Administrator** | Everything, including logins, settings and backups |
 | **Office** | Everything except logins and settings |
+| **Principal** | Over the grades you choose (or the whole school): sees all talmidim there with medical info and parents' phones, takes or fixes attendance for any session, edits talmidim, prints sheets and reports. Doesn't set up rebbeim, grades, logins or settings |
 | **Rebbe** | Sees only his own grades and talmidim; takes attendance only for his own session |
 
 - **Passwords** must be 8 or more characters. They are stored scrambled (PBKDF2) and never kept in plain text.
+- **Adding a principal:** Rebbeim page → **Add principal, office or admin login**, choose Principal and tick their grades (tick none for the whole school). **Change grades** changes it later.
 - **Temporary passwords:** a new login gets a temporary password, which is shown once. The person must choose their own password the first time they sign in.
 - **Lockout:** after 5 wrong passwords, the login is locked for 15 minutes.
 - **Forgotten passwords:** an administrator presses **New temporary password** on the Rebbeim page. Changing a password signs that person out on every device.

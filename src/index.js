@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import { all, get, run, stmt, batch, getSettings, setSetting } from './db.js';
 import { requireAuth, issue, clearSession, publicUser, ensureAdmin, hashPassword, checkPassword, tempPassword,
-  passwordProblem, staff, onlyAdmin, onlyStaff } from './auth.js';
+  passwordProblem, staff, onlyAdmin, onlyStaff, onlyStaffOrPrincipal, gradeIds } from './auth.js';
 import { ensureMigrated } from './migrate.js';
 import { normGrade, gradeLabel, byGrade } from './grades.js';
 
@@ -35,7 +35,13 @@ async function settings(env) {
 // What the signed-in user may see and change.
 async function scope(c) {
   const u = c.get('user');
-  if (staff(u)) return { all: true, classIds: null, can: () => true, sees: () => true };
+  if (staff(u)) return { all: true, classIds: null, can: () => true, sees: () => true, office: true };
+  if (u.role === 'principal') {
+    const g = gradeIds(u);
+    if (!g.length) return { all: true, classIds: null, can: () => true, sees: () => true, principal: true };
+    const ids = new Set(g);
+    return { all: false, classIds: ids, can: cid => ids.has(Number(cid)), sees: cid => ids.has(Number(cid)), principal: true };
+  }
   const cls = u.teacher_id ? await all(c.env, 'SELECT id, am_teacher_id, pm_teacher_id FROM classes WHERE active = 1 AND (am_teacher_id = ? OR pm_teacher_id = ?)', u.teacher_id, u.teacher_id) : [];
   const edit = new Set();
   for (const k of cls) { if (k.am_teacher_id === u.teacher_id) edit.add(`${k.id}|AM`); if (k.pm_teacher_id === u.teacher_id) edit.add(`${k.id}|PM`); }
@@ -97,7 +103,7 @@ const studentCols = 'id, code, first, last, class_id, dob, address, home_phone, 
 api.get('/boot', async c => {
   const u = c.get('user'), sc = await scope(c);
   const s = await settings(c.env);
-  const teachers = await all(c.env, `SELECT id, first, last, title${sc.all ? ', phone, email, texts' : ''}, active FROM teachers ORDER BY last, first`);
+  const teachers = await all(c.env, `SELECT id, first, last, title${sc.all || sc.principal ? ', phone, email, texts' : ''}, active FROM teachers ORDER BY last, first`);
   let classes = (await all(c.env, 'SELECT * FROM classes')).sort((a, b) => b.active - a.active || byGrade(a, b));
   let students = await all(c.env, `SELECT ${studentCols} FROM students WHERE active = 1 ORDER BY last, first`);
   if (!sc.all) {
@@ -151,7 +157,8 @@ api.post('/teachers', onlyStaff, async c => {
 // ---------------------------------------------------------------- logins (admin)
 api.post('/users', onlyAdmin, async c => {
   const b = await body(c);
-  const role = ['admin', 'office', 'rebbe'].includes(b.role) ? b.role : 'rebbe';
+  const role = ['admin', 'office', 'principal', 'rebbe'].includes(b.role) ? b.role : 'rebbe';
+  const grades = role === 'principal' && Array.isArray(b.grades) ? JSON.stringify(b.grades.map(Number).filter(Boolean)) : '';
   const name = str(b.name, 80), username = str(b.username, 40).toLowerCase();
   const tid = role === 'rebbe' ? int(b.teacher_id) : null;
   if (role === 'rebbe' && !tid) return bad(c, 'Pick which rebbe this login is for.');
@@ -159,16 +166,16 @@ api.post('/users', onlyAdmin, async c => {
   if (id) {
     const me = c.get('user');
     if (id === me.id && (role !== 'admin' || b.active === false)) return bad(c, "You can't remove your own administrator access.");
-    await run(c.env, 'UPDATE users SET name=?, role=?, teacher_id=?, active=?, token_version = token_version + (CASE WHEN ? = 0 THEN 1 ELSE 0 END) WHERE id=?',
-      name || username, role, tid, b.active === false ? 0 : 1, b.active === false ? 0 : 1, id);
+    await run(c.env, 'UPDATE users SET name=?, role=?, teacher_id=?, grades=?, active=?, token_version = token_version + (CASE WHEN ? = 0 THEN 1 ELSE 0 END) WHERE id=?',
+      name || username, role, tid, grades, b.active === false ? 0 : 1, b.active === false ? 0 : 1, id);
     await log(c.env, me.username, 'login changed', username);
     return c.json({ id });
   }
   if (!/^[a-z0-9._-]{3,40}$/.test(username)) return bad(c, 'Username: 3 or more letters or numbers, no spaces.');
   if (await get(c.env, 'SELECT id FROM users WHERE username = ?', username)) return bad(c, 'That username is taken.');
   const temp = tempPassword();
-  id = (await run(c.env, 'INSERT INTO users (name, username, password_hash, role, teacher_id, must_change_password) VALUES (?,?,?,?,?,1)',
-    name || username, username, await hashPassword(temp), role, tid)).meta.last_row_id;
+  id = (await run(c.env, 'INSERT INTO users (name, username, password_hash, role, teacher_id, grades, must_change_password) VALUES (?,?,?,?,?,?,1)',
+    name || username, username, await hashPassword(temp), role, tid, grades)).meta.last_row_id;
   await log(c.env, c.get('user').username, 'login created', username);
   return c.json({ id, username, temp_password: temp });
 });
@@ -231,11 +238,19 @@ function studentFields(b) {
     allergies: str(b.allergies, 300), meds: str(b.meds, 300), conditions: str(b.conditions, 300), doctor: str(b.doctor, 200), insurance: str(b.insurance, 200),
     medical_notes: str(b.medical_notes, 1000), notes: str(b.notes, 1000), photo };
 }
-api.post('/students', onlyStaff, async c => {
+// A principal may change talmidim only in the grades they oversee.
+async function inMyGrades(c, studentId, newClassId) {
+  const sc = await scope(c);
+  if (sc.all) return true;
+  if (studentId) { const st = await get(c.env, 'SELECT class_id FROM students WHERE id = ?', studentId); if (!st || !sc.sees(st.class_id)) return false; }
+  return newClassId === undefined || sc.sees(newClassId);
+}
+api.post('/students', onlyStaffOrPrincipal, async c => {
   const b = await body(c);
   const f = studentFields(b);
   if (!f.first || !f.last) return bad(c, 'Enter a first and last name.');
   let id = int(b.id);
+  if (!(await inMyGrades(c, id, f.class_id))) return bad(c, 'That talmid is not in your grades.', 403);
   const keepPhoto = b.photo === undefined;
   if (id) {
     const cols = Object.keys(f).filter(k => !(k === 'photo' && keepPhoto));
@@ -248,13 +263,15 @@ api.post('/students', onlyStaff, async c => {
   await log(c.env, c.get('user').username, 'talmid saved', `${f.first} ${f.last}`);
   return c.json({ id });
 });
-api.post('/students/move', onlyStaff, async c => {
+api.post('/students/move', onlyStaffOrPrincipal, async c => {
   const { ids, class_id } = await body(c);
   const cid = int(class_id);
+  for (const id of (ids || []).map(int)) if (!(await inMyGrades(c, id, cid))) return bad(c, 'That talmid is not in your grades.', 403);
   await batch(c.env, (ids || []).map(int).filter(Boolean).map(id => stmt(c.env, 'UPDATE students SET class_id = ? WHERE id = ?', cid, id)));
   return c.json({ ok: true });
 });
-api.post('/students/:id/remove', onlyStaff, async c => {
+api.post('/students/:id/remove', onlyStaffOrPrincipal, async c => {
+  if (!(await inMyGrades(c, int(c.req.param('id'))))) return bad(c, 'That talmid is not in your grades.', 403);
   await run(c.env, 'UPDATE students SET active = 0 WHERE id = ?', int(c.req.param('id')));
   return c.json({ ok: true });
 });
@@ -329,7 +346,7 @@ api.post('/attendance', async c => {
   const b = await body(c), sc = await scope(c);
   const cid = int(b.class_id);
   if (!SESSIONS.includes(b.session) || !isDay(b.day) || !cid) return bad(c, 'Missing class, session or day.');
-  if (!sc.can(cid, b.session)) return bad(c, 'That is not your class.', 403);
+  if (!sc.can(cid, b.session)) return bad(c, 'That is not your grade.', 403);
   const marks = await saveMarks(c.env, c.get('user').username, cid, b.session, b.day, b.marks, b.source === 'scan' ? 'scan' : 'manual');
   // a mark entered by hand settles anything waiting in Review for it
   const st = [];
@@ -361,7 +378,7 @@ api.get('/sheets/:id', async c => {
   const sh = await get(c.env, 'SELECT * FROM sheets WHERE id = ?', str(c.req.param('id'), 12).toUpperCase());
   if (!sh) return bad(c, 'This sheet was not printed from this site.', 404);
   const sc = await scope(c);
-  if (!sc.sees(sh.class_id)) return bad(c, 'That is not your class.', 403);
+  if (!sc.sees(sh.class_id)) return bad(c, 'That is not your grade.', 403);
   const ids = JSON.parse(sh.student_ids);
   const studs = ids.length ? await all(c.env, `SELECT id, code, first, last FROM students WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
   const byId = new Map(studs.map(x => [x.id, x]));
@@ -372,7 +389,7 @@ api.post('/scan', async c => {
   const b = await body(c), sc = await scope(c);
   const sh = await get(c.env, 'SELECT * FROM sheets WHERE id = ?', str(b.sheet_id, 12));
   if (!sh) return bad(c, 'Unknown sheet.', 404);
-  if (!sc.can(sh.class_id, sh.session)) return bad(c, 'That is not your class.', 403);
+  if (!sc.can(sh.class_id, sh.session)) return bad(c, 'That is not your grade.', 403);
   const allowed = new Set(JSON.parse(sh.student_ids).map(String));
   const marks = {};
   for (const [sid, secs] of Object.entries(b.marks || {})) if (allowed.has(sid)) marks[sid] = secs;
@@ -403,7 +420,7 @@ api.post('/reviews/:id', async c => {
   const sc = await scope(c), { code } = await body(c);
   const r = await get(c.env, 'SELECT * FROM reviews WHERE id = ?', int(c.req.param('id')));
   if (!r) return bad(c, 'Already settled.', 404);
-  if (!sc.can(r.class_id, r.session)) return bad(c, 'That is not your class.', 403);
+  if (!sc.can(r.class_id, r.session)) return bad(c, 'That is not your grade.', 403);
   if (!CODES.includes(code)) return bad(c, 'Pick H, A or L.');
   await saveMarks(c.env, c.get('user').username, r.class_id, r.session, r.day, { [r.student_id]: { [r.section]: code } }, 'scan');
   await run(c.env, 'DELETE FROM reviews WHERE id = ?', r.id);

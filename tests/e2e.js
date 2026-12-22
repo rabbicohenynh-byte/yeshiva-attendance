@@ -161,6 +161,36 @@ cv2.imwrite('${OUT}/photo.jpg',o,[cv2.IMWRITE_JPEG_QUALITY,80])"`);
   await m.goto(BASE); await m.fill('#lu', 'admin'); await m.fill('#lp', 'Gemara-2026!'); await m.click('#loginForm button'); await m.waitForSelector('text=Before your session');
   for (const v of ['enter', 'students', 'reports', 'scan', 'rebbeim']) { await m.goto(BASE + '/#' + v); await m.waitForTimeout(400); const sw = await m.evaluate(() => document.documentElement.scrollWidth); if (sw > 392) console.log('  ! wide page on phone:', v, sw); }
   await m.goto(BASE + '/#today'); await m.waitForTimeout(400); await m.screenshot({ path: path.join(OUT, 'phone.png') });
+  console.log('Principal login');
+  await p.goto(BASE + '/#rebbeim'); await p.click('[data-act=newUser]'); await p.waitForSelector('#userForm');
+  await p.fill('#uf_name', 'Rabbi Principal'); await p.fill('#uf_user', 'principal10');
+  await p.check('#userForm .ufG >> nth=1'); await p.click('#userForm button.btn'); await p.waitForSelector('.secret');
+  const ppw = (await p.$$eval('.secret', e => e.map(x => x.textContent)))[1];
+  ok(await p.isVisible('td:has-text("Principal") >> text=10th Grade'), 'principal login made for 10th Grade');
+  const pr = await (await b.newContext()).newPage(); pr.on('pageerror', e => errs.push('principal: ' + e.message));
+  await pr.goto(BASE); await pr.fill('#lu', 'principal10'); await pr.fill('#lp', ppw); await pr.click('#loginForm button');
+  await pr.waitForSelector('#pwForm'); await pr.fill('#pn', 'Menahel-5787'); await pr.fill('#pn2', 'Menahel-5787'); await pr.click('#pwForm button.btn:not(.sec)');
+  await pr.waitForSelector('text=Before your session');
+  const pnav = await pr.$$eval('#nav a', a => a.map(x => x.textContent));
+  ok(!pnav.some(n => /Rebbeim|Settings|Import/.test(n)), 'principal menu: ' + pnav.join(', '));
+  const pres = await pr.evaluate(async () => {
+    const post = (u, body) => fetch('/api' + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.status);
+    const boot = await fetch('/api/boot').then(x => x.json());
+    const g10 = boot.classes.find(c => c.grade === '10'), kid = boot.students[0];
+    return { grades: boot.classes.map(c => c.name), kids: boot.students.length, phone: 'phone' in boot.teachers[0],
+      att10: await post('/attendance', { class_id: g10.id, session: 'AM', day: '2026-12-20', marks: { [kid.id]: { Shachris: 'L' } } }),
+      att9: await post('/attendance', { class_id: 1, session: 'AM', day: '2026-12-20', marks: { 1: { Shachris: 'A' } } }),
+      edit10: await post('/students', { ...kid, notes: 'seen by principal' }), edit9: await post('/students', { id: 1, first: 'X', last: 'Y' }),
+      moveOut: await post('/students/move', { ids: [kid.id], class_id: 1 }), teachers: await post('/teachers', { first: 'X', last: 'Y' }), users: await post('/users', { username: 'zz', role: 'admin' }) };
+  });
+  ok(pres.grades.join() === '10th Grade' && pres.kids === 3 && pres.phone, 'principal sees only 10th Grade (3 talmidim) and rebbeim phones');
+  ok(pres.att10 === 200 && pres.att9 === 403, 'principal takes attendance in any session of his grade only');
+  ok(pres.edit10 === 200 && pres.edit9 === 403 && pres.moveOut === 403, 'principal edits talmidim only in his grade');
+  ok(pres.teachers === 403 && pres.users === 403, 'principal cannot change rebbeim or logins');
+  await p.goto(BASE + '/#rebbeim'); await p.click('[data-ugedit]'); await p.uncheck('#ugForm .ugG >> nth=1'); await p.click('#ugForm button.btn:not(.sec)');
+  await p.waitForSelector('td:has-text("Principal") >> text=Whole school'); ok(true, 'principal changed to whole school');
+  const whole = await pr.evaluate(() => fetch('/api/boot').then(r => r.json()));
+  ok(whole.classes.length === 2 && whole.students.length === 30, 'whole-school principal sees every grade');
   console.log('New school year');
   await m.goto(BASE + '/#classes'); await m.click('[data-act=moveUp]'); await m.waitForSelector('#moveUpForm');
   ok(await m.isVisible('li:has-text("10th Grade (3) → graduate")'), 'move-up preview shows who graduates');

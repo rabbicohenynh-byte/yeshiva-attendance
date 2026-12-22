@@ -33,6 +33,7 @@ const keep = () => { try { sessionStorage.setItem('att-ui', JSON.stringify(ui));
 const me = () => D.me;
 const isStaff = () => ['admin', 'office'].includes(me().role);
 const isAdmin = () => me().role === 'admin';
+const oversees = () => isStaff() || me().role === 'principal';   // office, admin or a principal (over their grades)
 const T = id => D.teachers.find(t => t.id === id);
 const tn = t => (t ? `${t.title ? t.title + ' ' : ''}${t.first} ${t.last}` : 'No rebbe');
 const C = id => D.classes.find(c => c.id === id);
@@ -46,8 +47,8 @@ const teacherOf = (c, sess) => (sess === 'AM' ? c.am_teacher_id : c.pm_teacher_i
 const allSessions = () => activeClasses().flatMap(c => ['AM', 'PM'].map(s => ({ c, s, key: `${c.id}|${s}`, t: teacherOf(c, s) })));
 // grade order (activeClasses comes sorted by grade), morning before afternoon
 const gradeOrder = (a, b) => D.classes.indexOf(a.c) - D.classes.indexOf(b.c) || a.s.localeCompare(b.s);
-const mySessions = () => (isStaff() ? allSessions() : allSessions().filter(x => x.t === me().teacher_id));
-const canEdit = (cid, sess) => isStaff() || teacherOf(C(cid) || {}, sess) === me().teacher_id;
+const mySessions = () => (oversees() ? allSessions() : allSessions().filter(x => x.t === me().teacher_id));
+const canEdit = (cid, sess) => oversees() || teacherOf(C(cid) || {}, sess) === me().teacher_id;
 const medAlert = s => s.allergies || s.meds || s.conditions;
 const pill = (code, txt) => `<span class="pill p-${code || 'none'}">${esc(txt ?? code ?? '—')}</span>`;
 const isSchoolDay = d => D.settings.school_days.includes(parse(d).getDay());
@@ -103,7 +104,7 @@ const allowed = v => { const x = VIEWS.find(w => w[0] === v); return v === 'prin
 function chrome() {
   $('#top').hidden = false;
   const cur = S.view === 'printrep' ? 'reports' : S.view;
-  $('#nav').innerHTML = VIEWS.filter(v => allowed(v[0])).map(([id, l]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${!isStaff() && id === 'classes' ? 'My grades' : l}${id === 'review' && D.reviews ? `<span class="badge">${D.reviews}</span>` : ''}</a>`).join('');
+  $('#nav').innerHTML = VIEWS.filter(v => allowed(v[0])).map(([id, l]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${!oversees() && id === 'classes' ? 'My grades' : l}${id === 'review' && D.reviews ? `<span class="badge">${D.reviews}</span>` : ''}</a>`).join('');
   $('#meBtn').textContent = me().role === 'rebbe' && T(me().teacher_id) ? tn(T(me().teacher_id)) : me().name;
 }
 async function go(view, opts = {}) {
@@ -200,7 +201,7 @@ R.today = async () => {
     <li>Print sheets, or take attendance on screen.</li></ol></div>`;
   return `<div class="row"><div><h1>${day === todayIso() ? 'Today' : esc(fmt(day))}</h1><p class="sub">${esc(fmt(day, 'long'))}</p></div><div class="f0">${dayInput('dayPick', day)}</div></div>
   <div class="grid g4" style="margin-bottom:16px">
-    <div class="card"><div class="muted small">${isStaff() ? 'Talmidim' : 'My talmidim'}</div><div class="stat">${kids}</div></div>
+    <div class="card"><div class="muted small">${oversees() ? 'Talmidim' : 'My talmidim'}</div><div class="stat">${kids}</div></div>
     <div class="card"><div class="muted small">Turned in</div><div class="stat">${list.filter(x => taken(x.c.id, x.s, day)).length} / ${list.length}</div></div>
     <div class="card"><div class="muted small">Absent from a section</div><div class="stat" style="color:var(--bad)">${absent.length}</div></div>
     <div class="card"><div class="muted small">Waiting in Review</div><div class="stat">${D.reviews}</div></div>
@@ -239,14 +240,14 @@ function sheetInfo(sh) {
 const sheetSvgs = sheets => sheets.flatMap(sh => Array.from({ length: SheetLayout.pages(sh.students.length) }, (_, p) => SheetLayout.svgPage(sheetInfo(sh), p))).join('');
 R.print = async () => {
   const list = mySessions();
-  ui.ps = ui.ps || { who: isStaff() ? 'all' : 'mine', day: todayIso(), days: 1, sess: '' };
+  ui.ps = ui.ps || { who: oversees() ? 'all' : 'mine', day: todayIso(), days: 1, sess: '' };
   const p = ui.ps;
   const tids = [...new Set(list.map(x => x.t).filter(Boolean))];
   if (p.who === 'teacher' && !tids.includes(Number(p.tid))) p.tid = tids[0];
   if (p.who === 'one' && !list.some(x => x.key === p.key)) p.key = list[0]?.key;
   return `<h1>Print sheets</h1><p class="sub">Every grade's sheets at once, one rebbe's, or a single replacement for a lost one. Each sheet has a code, so the scanner knows which grade and day it is.</p>
   <div class="card"><div class="row">
-    <div><label for="psWho">Which sheets</label>${sel('psWho', isStaff() ? [['all', 'All grades'], ['teacher', "One rebbe's grades"], ['one', 'One sheet (lost or spoiled)']] : [['mine', 'All my grades'], ['one', 'One sheet']], p.who)}</div>
+    <div><label for="psWho">Which sheets</label>${sel('psWho', oversees() ? [['all', 'All grades'], ['teacher', "One rebbe's grades"], ['one', 'One sheet (lost or spoiled)']] : [['mine', 'All my grades'], ['one', 'One sheet']], p.who)}</div>
     ${p.who === 'teacher' ? `<div><label for="psT">Rebbe</label>${sel('psT', tids.map(id => [id, tn(T(id))]), p.tid)}</div>` : ''}
     ${p.who === 'one' ? `<div><label for="psKey">Grade</label>${sel('psKey', sessOpts(list), p.key)}</div>` : `<div><label for="psSess">Session</label>${sel('psSess', [['', 'Morning and afternoon'], ['AM', 'Morning only'], ['PM', 'Afternoon only']], p.sess)}</div>`}
     <div><label for="psDay">First day</label>${dayInput('psDay', p.day)}</div>
@@ -329,7 +330,7 @@ R.review = async () => {
 R.classes = async () => {
   const cls = activeClasses(), old = D.classes.filter(c => !c.active);
   const tOpts = [[0, '— none —'], ...D.teachers.filter(t => t.active).map(t => [t.id, tn(t)])];
-  return `<div class="row" style="align-items:center"><div><h1>${isStaff() ? 'Grades' : 'My grades'}</h1><p class="sub">${isStaff() ? `${esc(D.settings.year)} · one class per grade, each with a morning and an afternoon rebbe.` : 'Rosters are managed by the office.'}</p></div>
+  return `<div class="row" style="align-items:center"><div><h1>${oversees() ? 'Grades' : 'My grades'}</h1><p class="sub">${isStaff() ? `${esc(D.settings.year)} · one class per grade, each with a morning and an afternoon rebbe.` : 'Rosters are managed by the office.'}</p></div>
     ${isStaff() && cls.length ? '<div class="f0"><button class="btn sec" data-act="moveUp">New school year…</button></div>' : ''}</div>
   ${isStaff() ? `<form class="card row" id="addClass"><div><label for="ncGrade">Add a grade</label><input id="ncGrade" required placeholder="e.g. 9" style="width:8em"></div><div><label for="ncRoom">Room</label><input id="ncRoom"></div>
   <div><label for="ncAm">Morning rebbe</label>${sel('ncAm', tOpts, 0)}</div><div><label for="ncPm">Afternoon rebbe</label>${sel('ncPm', tOpts, 0)}</div><div class="f0"><button class="btn">Add grade</button></div></form>` : ''}
@@ -360,14 +361,14 @@ R.students = async () => {
   const q = (ui.q || '').toLowerCase();
   const shown = list.filter(s => !q || `${nm(s)} ${s.last}, ${s.first} ${s.code} ${C(s.class_id)?.name || ''}`.toLowerCase().includes(q));
   const st = ui.student === 'new' ? null : ST(ui.student);
-  return `<div class="row" style="align-items:center"><div><h1>Talmidim</h1><p class="sub">${list.length} talmidim${isStaff() ? '' : ' in your classes'}.</p></div>${isStaff() ? '<div class="f0"><button class="btn" data-newstudent="1">Add a talmid</button></div>' : ''}</div>
+  return `<div class="row" style="align-items:center"><div><h1>Talmidim</h1><p class="sub">${list.length} talmidim${oversees() ? '' : ' in your classes'}.</p></div>${oversees() ? '<div class="f0"><button class="btn" data-newstudent="1">Add a talmid</button></div>' : ''}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))">
   <div class="card list"><input id="q" placeholder="Search name, ID or grade" style="width:100%;margin-bottom:8px" value="${esc(ui.q || '')}" aria-label="Search talmidim">
   ${shown.map(s => `<button class="it" data-student="${s.id}" ${s.id === ui.student ? 'aria-current="true"' : ''}>${photoTag(s)}<span>${esc(s.last)}, ${esc(s.first)}<br><span class="small muted">${esc(C(s.class_id)?.name || 'No grade')} · ${esc(s.code)}</span></span>${medAlert(s) ? '<span class="spacer"></span>' + pill('A', 'medical') : ''}</button>`).join('') || '<p class="muted">No talmidim.</p>'}</div>
   <div class="card" style="grid-column:span 2">${ui.student === 'new' ? studentForm({ first: '', last: '', contacts: [{}, {}], class_id: activeClasses()[0]?.id }) : st ? await studentCard(st) : '<p class="muted">Pick a talmid.</p>'}</div></div>`;
 };
 async function studentCard(st) {
-  if (ui.edit && isStaff()) return studentForm(st);
+  if (ui.edit && oversees()) return studentForm(st);
   const tabs = [['info', 'Contacts'], ['medical', 'Medical'], ['att', 'Attendance'], ['card', 'Emergency card']];
   const tab = ui.sTab || 'info';
   let body = '';
@@ -386,7 +387,7 @@ async function studentCard(st) {
       <h3>By section</h3><div class="tw"><table class="stack"><thead><tr><th>Section</th><th>Here</th><th>Late</th><th>Absent</th></tr></thead><tbody>${Object.entries(sm).map(([sec, c]) => `<tr><td>${esc(sec)}</td><td>${c.H}</td><td>${c.L ? pill('L', c.L) : 0}</td><td>${c.A ? pill('A', c.A) : 0}</td></tr>`).join('')}</tbody></table></div>
       <h3>Recent days</h3>${recent.length ? `<div class="tw"><table><tbody>${recent.map(d => `<tr><td class="small muted" style="white-space:nowrap">${esc(fmt(d))}</td><td>${['AM', 'PM'].flatMap(s => secsOf(s).map(sec => { let v; for (const cl of D.classes) { v = mark(st.id, cl.id, s, d, sec); if (v) break; } return `<span class="small muted">${esc(sec)}</span> ${pill(v, v || '—')}`; })).join(' ')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing recorded yet.</p>'}`;
   } else body = `<div class="pages">${emergencyCard(st)}</div><div class="acts"><button class="btn" data-printcard="${st.id}">Print emergency card</button></div>`;
-  return `<div class="row" style="align-items:center">${photoTag(st, 56)}<div><h2 style="margin:0">${esc(nm(st))}</h2><div class="small muted">ID ${esc(st.code)} · ${esc(C(st.class_id)?.name || 'No grade')}</div></div>${isStaff() ? '<div class="f0"><button class="btn sec" data-act="editStudent">Edit</button></div>' : ''}</div>
+  return `<div class="row" style="align-items:center">${photoTag(st, 56)}<div><h2 style="margin:0">${esc(nm(st))}</h2><div class="small muted">ID ${esc(st.code)} · ${esc(C(st.class_id)?.name || 'No grade')}</div></div>${oversees() ? '<div class="f0"><button class="btn sec" data-act="editStudent">Edit</button></div>' : ''}</div>
   ${medAlert(st) ? `<div class="alert">⚠ Medical: ${esc([st.allergies && 'Allergies: ' + st.allergies, st.conditions, st.meds].filter(Boolean).join(' · '))}</div>` : ''}
   <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-stab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>${body}`;
 }
@@ -434,12 +435,17 @@ R.rebbeim = async () => {
   ${D.teachers.some(t => !t.active) ? `<label class="in"><input type="checkbox" id="showOld" ${ui.showOld ? 'checked' : ''}> Show rebbeim no longer teaching</label>` : ''}</div>
   ${isAdmin() ? logins() : ''}`;
 };
+const gradesText = ids => !ids || !ids.length ? 'Whole school' : ids.map(id => C(id)?.name || '?').join(', ');
+function gradePicker(prefix, chosen) {
+  return `<label class="small" style="margin-top:6px">Which grades (none ticked = the whole school)</label><div>${activeClasses().map(c => `<label class="in"><input type="checkbox" class="${prefix}G" value="${c.id}" ${chosen.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') || '<span class="small muted">No grades yet.</span>'}</div>`;
+}
 function logins() {
   const nu = ui.newUser;
-  return `<div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">All logins</h2><p class="small muted">Office logins see everything but can't change logins or settings. Administrators can do everything.</p></div><div class="f0"><button class="btn sec" data-act="newUser">Add office or admin login</button></div></div>
-  ${nu ? `<form class="row" id="userForm" style="margin-bottom:12px"><div><label for="uf_name">Name</label><input id="uf_name" required></div><div><label for="uf_user">Username</label><input id="uf_user" required autocapitalize="none"></div><div><label for="uf_role">Kind</label>${sel('uf_role', [['office', 'Office'], ['admin', 'Administrator']], 'office')}</div><div class="f0"><button class="btn">Create</button></div></form>` : ''}
+  return `<div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">All logins</h2><p class="small muted">Administrators can do everything. Office logins see everything but can't change logins or settings. Principals see everything in their grades (or the whole school), take or fix attendance and edit talmidim there.</p></div><div class="f0"><button class="btn sec" data-act="newUser">Add principal, office or admin login</button></div></div>
+  ${nu ? `<form class="row" id="userForm" style="margin-bottom:12px"><div><label for="uf_name">Name</label><input id="uf_name" required></div><div><label for="uf_user">Username</label><input id="uf_user" required autocapitalize="none"></div><div><label for="uf_role">Kind</label>${sel('uf_role', [['principal', 'Principal'], ['office', 'Office'], ['admin', 'Administrator']], ui.ufRole || 'principal')}</div><div class="f0"><button class="btn">Create</button></div>
+  ${(ui.ufRole || 'principal') === 'principal' ? `<div style="flex-basis:100%">${gradePicker('uf', [])}</div>` : ''}</form>` : ''}
   <div class="tw"><table class="stack"><thead><tr><th>Name</th><th>Username</th><th>Kind</th><th>Last sign-in</th><th></th></tr></thead><tbody>
-  ${D.users.map(u => `<tr><td>${esc(u.name)}${u.active ? '' : ' <span class="small muted">(turned off)</span>'}</td><td>${esc(u.username)}</td><td>${u.role === 'rebbe' ? 'Rebbe' : u.role === 'office' ? 'Office' : 'Administrator'}</td><td class="small">${esc(u.last_login || 'never')}${u.must_change_password ? '<br><span class="muted">hasn\'t chosen a password yet</span>' : ''}</td>
+  ${D.users.map(u => `<tr><td>${esc(u.name)}${u.active ? '' : ' <span class="small muted">(turned off)</span>'}</td><td>${esc(u.username)}</td><td>${{ rebbe: 'Rebbe', office: 'Office', principal: 'Principal', admin: 'Administrator' }[u.role]}${u.role === 'principal' ? `<div class="small muted">${esc(gradesText(u.grades))}</div>${ui.userEdit === u.id ? `<form id="ugForm" data-id="${u.id}">${gradePicker('ug', u.grades)}<div class="acts"><button class="btn sm">Save grades</button><button class="btn sm sec" type="button" data-ugedit="">Cancel</button></div></form>` : `<button class="btn link small" data-ugedit="${u.id}">Change grades</button>`}` : ''}</td><td class="small">${esc(u.last_login || 'never')}${u.must_change_password ? '<br><span class="muted">hasn\'t chosen a password yet</span>' : ''}</td>
   <td><div class="acts"><button class="btn sm sec" data-reset="${u.id}">New temporary password</button>${u.id !== me().id ? `<button class="btn sm danger" data-uactive="${u.id}|${u.active ? 0 : 1}">${u.active ? 'Turn off' : 'Turn on'}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
@@ -483,7 +489,7 @@ R.printrep = async () => {
   const p = ui.pr, tids = [...new Set(mySessions().map(x => x.t).filter(Boolean))];
   return `<div class="row" style="align-items:center"><div><h1>Print reports</h1><p class="sub">Daily reports for all rebbeim or the ones you pick, or a weekly, monthly or custom summary.</p></div><div class="f0"><a class="btn sec" href="#reports">Back to reports</a></div></div>
   <form class="card" id="prForm"><h2>Which rebbeim</h2>
-  ${isStaff() ? `<label class="in"><input type="checkbox" id="prAll" ${p.tids.length ? '' : 'checked'}> <b>All rebbeim</b></label><div>${tids.map(id => `<label class="in"><input type="checkbox" class="prT" value="${id}" ${p.tids.includes(id) ? 'checked' : ''}> ${esc(tn(T(id)))}</label>`).join('')}</div>` : `<p>${esc(tn(T(me().teacher_id)))}</p>`}
+  ${oversees() ? `<label class="in"><input type="checkbox" id="prAll" ${p.tids.length ? '' : 'checked'}> <b>All rebbeim</b></label><div>${tids.map(id => `<label class="in"><input type="checkbox" class="prT" value="${id}" ${p.tids.includes(id) ? 'checked' : ''}> ${esc(tn(T(id)))}</label>`).join('')}</div>` : `<p>${esc(tn(T(me().teacher_id)))}</p>`}
   <div class="row"><div><label for="prSess">Session</label>${sel('prSess', [['', 'Morning and afternoon'], ['AM', 'Morning only'], ['PM', 'Afternoon only']], p.sess)}</div>
   <div><label for="prR">Dates</label>${sel('prR', [['day', 'One day'], ['week', 'Week (Sunday–Friday)'], ['month', 'Month'], ['custom', 'Custom dates']], p.range)}</div>
   ${p.range === 'day' || p.range === 'week' ? `<div><label for="prD">${p.range === 'week' ? 'Any day in the week' : 'Day'}</label>${dayInput('prD', p.day)}</div>` : ''}
@@ -495,7 +501,7 @@ R.printrep = async () => {
 async function buildReport() {
   const p = ui.pr, rg = rangeOf(p), days = schoolDays(rg[0], rg[1] > todayIso() ? todayIso() : rg[1]);
   await loadRange(rg[0], rg[1]);
-  const pick = mySessions().filter(x => (isStaff() ? (!p.tids.length || p.tids.includes(x.t)) : x.t) && (!p.sess || x.s === p.sess))
+  const pick = mySessions().filter(x => (oversees() ? (!p.tids.length || p.tids.includes(x.t)) : x.t) && (!p.sess || x.s === p.sess))
     .sort(gradeOrder);
   const pages = [];
   const head = (x, when) => `<h4>${esc(x.c.name)} — ${esc(when)}</h4><div class="m">${SESS[x.s]} session · ${esc(tn(T(x.t)))}${x.c.room ? ' · Room ' + esc(x.c.room) : ''}</div>`;
@@ -604,7 +610,8 @@ document.addEventListener('submit', async e => {
       }
       ui.tEdit = null; await reboot(); toast('Rebbe saved.'); await refresh(); return;
     }
-    if (f.id === 'userForm') { const r = await api('/users', { body: { name: v('uf_name'), username: v('uf_user'), role: v('uf_role') } }); ui.secret = { who: v('uf_name'), username: r.username, temp_password: r.temp_password }; ui.newUser = false; await reboot(); await refresh(); return; }
+    if (f.id === 'ugForm') { const u = D.users.find(x => x.id === Number(f.dataset.id)); await api('/users', { body: { ...u, grades: [...f.querySelectorAll('.ugG:checked')].map(x => Number(x.value)) } }); ui.userEdit = null; await reboot(); toast('Grades saved.'); return refresh(); }
+    if (f.id === 'userForm') { const r = await api('/users', { body: { name: v('uf_name'), username: v('uf_user'), role: v('uf_role'), grades: [...f.querySelectorAll('.ufG:checked')].map(x => Number(x.value)) } }); ui.secret = { who: v('uf_name'), username: r.username, temp_password: r.temp_password }; ui.newUser = false; await reboot(); await refresh(); return; }
     if (f.id === 'prForm') {
       ui.pr.kind = f.querySelector('input[name=prK]:checked').value; keep();
       const pages = await buildReport();
@@ -640,6 +647,7 @@ document.addEventListener('change', async e => {
     if (t.id?.startsWith('pr') && t.id !== 'prAll') { const k = { prSess: 'sess', prR: 'range', prD: 'day', prM: 'month', prS: 'start', prE: 'end' }[t.id]; if (k) { ui.pr[k] = v; keep(); if (t.id === 'prR') await refresh(); } return; }
     if (t.id === 'prAll') { ui.pr.tids = []; document.querySelectorAll('.prT').forEach(x => x.checked = false); return; }
     if (t.classList.contains('prT')) { ui.pr.tids = [...document.querySelectorAll('.prT:checked')].map(x => Number(x.value)); $('#prAll').checked = !ui.pr.tids.length; return; }
+    if (t.id === 'uf_role') { ui.ufRole = v; const keep = [$('#uf_name').value, $('#uf_user').value]; await refresh(); $('#uf_name').value = keep[0]; $('#uf_user').value = keep[1]; return; }
     if (t.id === 'showOld') { ui.showOld = t.checked; return refresh(); }
     if (t.dataset.ct) {
       const [cid, s] = t.dataset.ct.split('|'), c = C(Number(cid));
@@ -698,6 +706,7 @@ document.addEventListener('click', async e => {
       let made = null; for (let n = 0; n < 5 && !made; n++) { try { made = await api('/users', { body: { name: tn(t), username: base + (n ? n + 1 : ''), role: 'rebbe', teacher_id: t.id } }); } catch (err) { if (!/taken/.test(err.message)) throw err; } }
       ui.secret = { who: tn(t), username: made.username, temp_password: made.temp_password }; await reboot(); return refresh();
     }
+    if (d.ugedit !== undefined) { ui.userEdit = Number(d.ugedit) || null; return refresh(); }
     if (d.act === 'hideSecret') { ui.secret = null; return refresh(); }
     if (d.act === 'newUser') { ui.newUser = !ui.newUser; return refresh(); }
     if (d.reset) { const u = D.users.find(x => x.id === Number(d.reset)); const r = await api(`/users/${d.reset}/reset`, { body: {} }); ui.secret = { who: u.name, username: r.username, temp_password: r.temp_password }; await reboot(); await refresh(); window.scrollTo(0, 0); return; }
